@@ -25,7 +25,7 @@ namespace ananas::WFS
 
         // Ambisonics: ACN channel order, SN3D normalisation, no
         // Condon-Shortley phase.
-        constexpr static int AmbisonicOrder{2};
+        constexpr static int AmbisonicOrder{4};
         constexpr static size_t NumAmbisonicChannels{(AmbisonicOrder + 1) * (AmbisonicOrder + 1)};
         constexpr static size_t MaxNumModules{16};
         // Linear array: number of module slots and speaker spacing.
