@@ -24,6 +24,7 @@ PluginProcessor::PluginProcessor()
         streamConfigs.push_back(renderer->getStreamConfig());
         streamBuffers.emplace_back(static_cast<int>(renderer->getStreamConfig().numChannels), 0);
     }
+    speakerTestGains.resize(renderers.size(), 0.f);
     server = std::make_unique<ananas::Server::Server>(streamConfigs);
 
     server->getClientList()->addChangeListener(this);
@@ -104,6 +105,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
             // announced in prepareToPlay.
             stream.setSize(stream.getNumChannels(), buffer.getNumSamples(), false, false, true);
             renderers[i]->process(buffer, stream);
+            if (isSpeakerTestActive.load()) renderSpeakerTest(i, stream);
             server->writeStream(i, stream);
         }
     }
@@ -354,6 +356,7 @@ void PluginProcessor::setLayoutMode(const ananas::WFS::LayoutMode mode)
 {
     if (mode == layoutMode) return;
 
+    stopSpeakerTest();
     layoutMode = mode;
     layoutTree.setProperty(ananas::WFS::Identifiers::LayoutModePropertyID, ananas::WFS::toString(layoutMode), nullptr);
     updateRenderLayout();
@@ -366,6 +369,8 @@ void PluginProcessor::convertToCustomLayout()
 
 void PluginProcessor::loadCustomLayout(std::vector<ananas::WFS::Speaker> speakers)
 {
+    // The index of the tested speaker may mean another one afterwards.
+    stopSpeakerTest();
     customLayout.setSpeakers(std::move(speakers));
     setLayoutMode(ananas::WFS::LayoutMode::custom);
     // setLayoutMode only updates if the mode changes.
@@ -405,7 +410,162 @@ ananas::WFS::LinearArraySetup& PluginProcessor::getLinearArraySetup()
 
 void PluginProcessor::timerCallback()
 {
+    updateSpeakerTest();
     sendSpeakerPositions(true);
+}
+
+namespace
+{
+    // Peak of the white noise: about -25 dBFS RMS.
+    constexpr float SpeakerTestNoisePeak{.1f};
+    // Checks for confirmed mutes while testing.
+    constexpr int SpeakerTestTimerIntervalMs{100};
+    // Longer than the modules' buffers and delay lines (up to about 85 ms).
+    constexpr juce::uint32 SpeakerTestEndMs{300};
+}
+
+juce::String PluginProcessor::startSpeakerTest(const int speaker)
+{
+    const auto &speakers{speakerLayout.getSpeakers()};
+    if (speaker < 0 || speaker >= static_cast<int>(speakers.size())) return "This speaker doesn't exist.";
+
+    const auto problem{
+        ananas::WFS::findSpeakerTestProblem(speakers[static_cast<size_t>(speaker)], server->getModuleList()->getEntries())
+    };
+    if (problem.isNotEmpty()) return problem;
+
+    speakerTestStream.store(-1);
+    speakerTestProblem.clear();
+    testedSpeaker = speaker;
+    isSpeakerTestEnding = false;
+    isSpeakerTestActive.store(true);
+    startTimer(SpeakerTestTimerIntervalMs);
+    sendSpeakerPositions(false);
+    return {};
+}
+
+void PluginProcessor::stopSpeakerTest()
+{
+    if (testedSpeaker < 0 || isSpeakerTestEnding) return;
+
+    speakerTestStream.store(-1);
+    isSpeakerTestEnding = true;
+    speakerTestEndTimeMs = juce::Time::getMillisecondCounter();
+}
+
+ananas::WFS::SpeakerTestState PluginProcessor::getSpeakerTestState() const
+{
+    return {isSpeakerTestEnding ? -1 : testedSpeaker, speakerTestStream.load() >= 0, speakerTestProblem};
+}
+
+void PluginProcessor::updateSpeakerTest()
+{
+    if (testedSpeaker < 0) return;
+
+    if (isSpeakerTestEnding) {
+        if (juce::Time::getMillisecondCounter() - speakerTestEndTimeMs >= SpeakerTestEndMs) {
+            testedSpeaker = -1;
+            isSpeakerTestEnding = false;
+            isSpeakerTestActive.store(false);
+            startTimer(ananas::WFS::Constants::SpeakerPositionResendIntervalMs / 2);
+        }
+        return;
+    }
+
+    // Speakers can be edited, and modules come and go, during the test.
+    const auto &speakers{speakerLayout.getSpeakers()};
+    const auto problem{
+        testedSpeaker < static_cast<int>(speakers.size())
+            ? ananas::WFS::findSpeakerTestProblem(speakers[static_cast<size_t>(testedSpeaker)],
+                                                  server->getModuleList()->getEntries())
+            : juce::String{"The speaker was removed."}
+    };
+    if (problem.isNotEmpty()) {
+        stopSpeakerTest();
+        speakerTestProblem = problem;
+    }
+}
+
+std::map<juce::String, std::vector<ananas::WFS::OutputGeometry>> PluginProcessor::getOutputsToSend() const
+{
+    auto outputs{renderLayout.moduleOutputs};
+    if (testedSpeaker < 0) return outputs;
+
+    // Mutes everything if the speaker is gone, until the noise has faded out.
+    ananas::WFS::Speaker speaker;
+    const auto &speakers{speakerLayout.getSpeakers()};
+    if (testedSpeaker < static_cast<int>(speakers.size())) speaker = speakers[static_cast<size_t>(testedSpeaker)];
+
+    auto type{ananas::Utils::FirmwareType::wfsModule};
+    if (const auto it{renderLayout.assignedModuleTypes.find(speaker.moduleIp)}; it != renderLayout.assignedModuleTypes.end()) {
+        type = it->second;
+    }
+
+    const auto getSourceParam{
+        [this](const ananas::WFS::SourcePositionAxis axis)
+        {
+            return apvts.getRawParameterValue(ananas::WFS::Params::getVirtualSourcePositionParamID(0, axis))->load();
+        }
+    };
+    const auto firstSource{
+        renderLayout.sourceArea.toMetres({
+            getSourceParam(ananas::WFS::SourcePositionAxis::X),
+            getSourceParam(ananas::WFS::SourcePositionAxis::Y)
+        })
+    };
+
+    ananas::WFS::applySpeakerTest(outputs, speaker.moduleIp, speaker.output, type, firstSource);
+    return outputs;
+}
+
+void PluginProcessor::updateSpeakerTestNoise()
+{
+    if (testedSpeaker < 0 || isSpeakerTestEnding
+        || testedSpeaker >= static_cast<int>(speakerLayout.getSpeakers().size())) {
+        speakerTestStream.store(-1);
+        return;
+    }
+
+    const auto modules{server->getModuleList()->getEntries()};
+    const auto &ip{speakerLayout.getSpeakers()[static_cast<size_t>(testedSpeaker)].moduleIp};
+    const auto target{std::find_if(modules.begin(), modules.end(), [&ip](const auto &m) { return m.ip == ip; })};
+    if (target == modules.end()) {
+        speakerTestStream.store(-1);
+        return;
+    }
+
+    const auto isConfirmed{
+        std::all_of(modules.begin(), modules.end(), [&](const ananas::ModuleList::Entry &m)
+        {
+            if (!m.isConnected || !ananas::WFS::shareStream(m.info.firmwareType, target->info.firmwareType)) return true;
+            const auto sent{sentSpeakerGeometry.find(m.ip)};
+            return m.info.speakerProtocol >= 1 && sent != sentSpeakerGeometry.end()
+                   && sent->second.protocol == 1 && m.info.speakerSetId == sent->second.setId;
+        })
+    };
+
+    auto streamIndex{-1};
+    for (size_t i{0}; i < renderers.size(); ++i) {
+        if (renderers[i]->drivesModule(target->info.firmwareType)) streamIndex = static_cast<int>(i);
+    }
+    speakerTestStream.store(isConfirmed && target->isConnected ? streamIndex : -1);
+}
+
+void PluginProcessor::renderSpeakerTest(const size_t streamIndex, juce::AudioBuffer<float> &stream)
+{
+    stream.clear();
+
+    const auto target{speakerTestStream.load() == static_cast<int>(streamIndex) ? SpeakerTestNoisePeak : 0.f};
+    auto &gain{speakerTestGains[streamIndex]};
+
+    // Channel 0 is W for Ambisonics modules (all outputs alike), and the first
+    // source for WFS modules.
+    auto *samples{stream.getWritePointer(0)};
+    for (int n{0}; n < stream.getNumSamples(); ++n) {
+        samples[n] = speakerTestRandom.nextFloat() * 2.f - 1.f;
+    }
+    stream.applyGainRamp(0, 0, stream.getNumSamples(), gain, target);
+    gain = target;
 }
 
 void PluginProcessor::assignModuleToSlot(const int slot, const juce::String &moduleIP)
@@ -458,12 +618,14 @@ void PluginProcessor::updateRenderLayout()
         renderers[i]->layoutChanged(renderLayout);
     }
 
+    updateSpeakerTest();
     sendSpeakerPositions(false);
 }
 
 void PluginProcessor::sendSpeakerPositions(const bool resendUnconfirmed)
 {
     const auto now{juce::Time::getMillisecondCounter()};
+    const auto desiredOutputs{getOutputsToSend()};
 
     for (const auto &[ip, info, isConnected]: server->getModuleList()->getEntries()) {
         if (!isConnected) {
@@ -472,8 +634,8 @@ void PluginProcessor::sendSpeakerPositions(const bool resendUnconfirmed)
             continue;
         }
 
-        const auto desired{renderLayout.moduleOutputs.find(ip)};
-        if (desired == renderLayout.moduleOutputs.end()) continue;
+        const auto desired{desiredOutputs.find(ip)};
+        if (desired == desiredOutputs.end()) continue;
 
         const auto &outputs{desired->second};
         const auto protocol{info.speakerProtocol >= 1 ? 1 : 0};
@@ -508,6 +670,8 @@ void PluginProcessor::sendSpeakerPositions(const bool resendUnconfirmed)
             sentSpeakerGeometry[ip] = {outputs, protocol, setId, now};
         }
     }
+
+    updateSpeakerTestNoise();
 }
 
 juce::uint32 PluginProcessor::takeSpeakerSetId()

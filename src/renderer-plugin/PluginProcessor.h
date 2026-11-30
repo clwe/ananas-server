@@ -13,6 +13,7 @@
 #include "LinearArray.h"
 #include "CustomLayout.h"
 #include "SourceArea.h"
+#include "SpeakerTest.h"
 
 class PluginProcessor final : public juce::AudioProcessor,
                               public juce::ChangeListener,
@@ -111,6 +112,15 @@ public:
     // The Ambisonics listening point, in metres in the array frame.
     [[nodiscard]] juce::Point<float> getListenerPosition() const;
 
+    // Plays noise on one speaker (by index in the layout in use) and silences
+    // everything else, until stopped. Returns why that's not possible; empty
+    // if it is. The noise starts once all modules confirmed the mutes.
+    juce::String startSpeakerTest(int speaker);
+
+    void stopSpeakerTest();
+
+    [[nodiscard]] ananas::WFS::SpeakerTestState getSpeakerTestState() const;
+
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 
@@ -204,6 +214,37 @@ private:
 
     std::map<juce::String, SentGeometry> sentSpeakerGeometry;
     juce::uint32 lastSpeakerSetId{0};
+
+    // Ends the speaker test if it can't go on, or if its noise has faded out
+    // after stopping.
+    void updateSpeakerTest();
+
+    // Lets the noise play only while every module that plays its stream has
+    // confirmed the mutes.
+    void updateSpeakerTestNoise();
+
+    // What the modules should have now: the layout's outputs, with all but
+    // the tested one muted during a speaker test.
+    [[nodiscard]] std::map<juce::String, std::vector<ananas::WFS::OutputGeometry>> getOutputsToSend() const;
+
+    // Audio thread: noise on channel 0 of the tested stream, silence on the
+    // others.
+    void renderSpeakerTest(size_t streamIndex, juce::AudioBuffer<float> &stream);
+
+    // The speaker under test; -1 if none.
+    int testedSpeaker{-1};
+    // Stopped, but the mutes stay until the noise has left the modules'
+    // buffers and delay lines.
+    bool isSpeakerTestEnding{false};
+    juce::uint32 speakerTestEndTimeMs{0};
+    juce::String speakerTestProblem;
+    // For the audio thread: whether the test replaces the streams, and which
+    // of them plays the noise (-1: none).
+    std::atomic<bool> isSpeakerTestActive{false};
+    std::atomic<int> speakerTestStream{-1};
+    juce::Random speakerTestRandom;
+    // Per stream; ramped per block to avoid clicks.
+    std::vector<float> speakerTestGains;
 };
 
 

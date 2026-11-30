@@ -6,6 +6,7 @@
 #include "../CustomLayout.h"
 #include "../LayoutFile.h"
 #include "../SourceArea.h"
+#include "../SpeakerTest.h"
 #include "LayoutView.h"
 
 namespace ananas::WFS::UI
@@ -50,6 +51,12 @@ namespace ananas::WFS::UI
 
         // Follows the listener, which isn't in the trees, while shown.
         void timerCallback() override;
+
+        // Noise on one speaker, by index. Starting returns why it isn't
+        // possible; empty if it is.
+        std::function<juce::String(int speaker)> startSpeakerTest;
+        std::function<void()> stopSpeakerTest;
+        std::function<SpeakerTestState()> getSpeakerTestState;
 
     private:
         // A module the user can assign speakers to.
@@ -110,7 +117,12 @@ namespace ananas::WFS::UI
             std::function<void(int index, Direction facing)> onFacingEdited;
             std::function<void(int index, const juce::String &moduleIp, int output)> onModuleEdited;
 
+            std::function<void(int index)> onTestClicked;
+
+            void setTestState(const SpeakerTestState &state);
+
         private:
+            class TestCell;
             class NumberCell;
             class ModuleCell;
             class OutputCell;
@@ -120,9 +132,21 @@ namespace ananas::WFS::UI
             std::vector<Row> rows;
             std::vector<ModuleOption> modules;
             bool editable = false;
+            int testedSpeaker = -1;
+            bool isTestPlaying = false;
         };
 
         void update();
+
+        // Starts the noise on a speaker, or stops it if it plays there.
+        void toggleSpeakerTest(int index);
+
+        // Shows the test's state in the table, and stops it when the tab is
+        // left.
+        void updateSpeakerTest();
+
+        // As last seen; to report a problem once.
+        juce::String shownTestProblem;
 
         // Runs `replace` right away if the custom layout is empty, otherwise
         // after asking.

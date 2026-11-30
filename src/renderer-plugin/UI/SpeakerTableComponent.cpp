@@ -25,9 +25,11 @@ namespace ananas::WFS::UI
             moduleColumnId,
             outputColumnId,
             problemsColumnId,
+            testColumnId,
         };
 
         const TableColumns::ColumnHeader SpeakerColumn{speakerColumnId, "Speaker", 70, 30, -1, ColumnFlags, juce::Justification::centred};
+        const TableColumns::ColumnHeader TestColumn{testColumnId, "Noise", 60, 50, -1, ColumnFlags, juce::Justification::centred};
         const TableColumns::ColumnHeader XColumn{xColumnId, "x (m)", 80, 30, -1, ColumnFlags, juce::Justification::centredRight};
         const TableColumns::ColumnHeader YColumn{yColumnId, "y (m)", 80, 30, -1, ColumnFlags, juce::Justification::centredRight};
         const TableColumns::ColumnHeader ZColumn{zColumnId, "z (m)", 80, 30, -1, ColumnFlags, juce::Justification::centredRight};
@@ -254,6 +256,36 @@ namespace ananas::WFS::UI
         int row = 0;
     };
 
+    // Plays noise on the speaker, to check by ear how it's wired. Also
+    // available with the linear array.
+    class SpeakerTableComponent::Table::TestCell final : public juce::TextButton
+    {
+    public:
+        explicit TestCell(Table &t) : table(t)
+        {
+            setTooltip("Plays white noise on this speaker only, and silences everything else. The host's audio "
+                       "has to run. Waits (...) until all modules confirmed that their other outputs are muted.");
+            onClick = [this]
+            {
+                if (row < table.getNumRows() && table.onTestClicked) {
+                    table.onTestClicked(table.rows[static_cast<size_t>(row)].index);
+                }
+            };
+        }
+
+        void show(const int rowNumber)
+        {
+            row = rowNumber;
+            const auto isTested = table.rows[static_cast<size_t>(row)].index == table.testedSpeaker;
+            setToggleState(isTested, juce::dontSendNotification);
+            setButtonText(!isTested ? "Play" : table.isTestPlaying ? "Stop" : "...");
+        }
+
+    private:
+        Table &table;
+        int row = 0;
+    };
+
     //==========================================================================
 
     SpeakerTableComponent::SpeakerTableComponent(juce::ValueTree &dynamicTree,
@@ -337,6 +369,8 @@ namespace ananas::WFS::UI
         {
             // From the last, so the indices of the others stay valid.
             const auto selected = table.getSelectedRows();
+            // Removing speakers moves the others to new indices.
+            if (!selected.isEmpty() && stopSpeakerTest) stopSpeakerTest();
             for (int i = selected.size() - 1; i >= 0; --i) {
                 customLayout.removeSpeaker(selected[i]);
             }
@@ -358,6 +392,7 @@ namespace ananas::WFS::UI
         {
             customLayout.setModule(index, ip, output);
         };
+        table.onTestClicked = [this](const int index) { toggleSpeakerTest(index); };
 
         sourceAreaXLabel.setText("Source area x (m)", juce::dontSendNotification);
         sourceAreaXLabel.setJustificationType(juce::Justification::centredRight);
@@ -472,6 +507,44 @@ namespace ananas::WFS::UI
     {
         if (isShowing() && getListenerPosition) {
             layoutView.setListener(getListenerPosition());
+        }
+        updateSpeakerTest();
+    }
+
+    void SpeakerTableComponent::toggleSpeakerTest(const int index)
+    {
+        if (!startSpeakerTest || !stopSpeakerTest || !getSpeakerTestState) return;
+
+        if (getSpeakerTestState().speaker == index) {
+            stopSpeakerTest();
+        } else if (const auto problem = startSpeakerTest(index); problem.isNotEmpty()) {
+            juce::AlertWindow::showAsync(juce::MessageBoxOptions::makeOptionsOk(
+                                             juce::MessageBoxIconType::InfoIcon,
+                                             "Can't play noise on speaker " + juce::String{index + 1},
+                                             problem),
+                                         nullptr);
+        }
+        updateSpeakerTest();
+    }
+
+    void SpeakerTableComponent::updateSpeakerTest()
+    {
+        if (!getSpeakerTestState) return;
+
+        if (!isShowing() && stopSpeakerTest) stopSpeakerTest();
+
+        const auto state = getSpeakerTestState();
+        table.setTestState(state);
+
+        if (state.problem != shownTestProblem) {
+            shownTestProblem = state.problem;
+            if (state.problem.isNotEmpty()) {
+                juce::AlertWindow::showAsync(juce::MessageBoxOptions::makeOptionsOk(
+                                                 juce::MessageBoxIconType::InfoIcon,
+                                                 "The noise was stopped",
+                                                 state.problem),
+                                             nullptr);
+            }
         }
     }
 
@@ -773,6 +846,7 @@ namespace ananas::WFS::UI
         addAndMakeVisible(table);
 
         addColumn(SpeakerColumn);
+        addColumn(TestColumn);
         addColumn(XColumn);
         addColumn(YColumn);
         addColumn(ZColumn);
@@ -795,6 +869,15 @@ namespace ananas::WFS::UI
         editable = isEditable;
         table.updateContent();
         table.repaint();
+    }
+
+    void SpeakerTableComponent::Table::setTestState(const SpeakerTestState &state)
+    {
+        if (state.speaker == testedSpeaker && state.isPlaying == isTestPlaying) return;
+
+        testedSpeaker = state.speaker;
+        isTestPlaying = state.isPlaying;
+        table.updateContent();
     }
 
     juce::SparseSet<int> SpeakerTableComponent::Table::getSelectedRows() const
@@ -881,6 +964,16 @@ namespace ananas::WFS::UI
     juce::Component *SpeakerTableComponent::Table::refreshComponentForCell(const int rowNumber, const int columnId, bool,
                                                                            juce::Component *existing)
     {
+        if (columnId == testColumnId && rowNumber < getNumRows()) {
+            auto *cell = dynamic_cast<TestCell *>(existing);
+            if (cell == nullptr) {
+                delete existing;
+                cell = new TestCell{*this};
+            }
+            cell->show(rowNumber);
+            return cell;
+        }
+
         const auto wantsComponent = editable && rowNumber < getNumRows()
                                     && isEditableColumn(columnId);
 

@@ -54,6 +54,10 @@ PluginEditor::PluginEditor(PluginProcessor &p)
 
     setLookAndFeel(&lookAndFeel);
 
+    speakerTable.startSpeakerTest = [this](const int speaker) { return getProcessor().startSpeakerTest(speaker); };
+    speakerTable.stopSpeakerTest = [this] { getProcessor().stopSpeakerTest(); };
+    speakerTable.getSpeakerTestState = [this] { return getProcessor().getSpeakerTestState(); };
+
     addAndMakeVisible(tabbedComponent);
     tabbedComponent.addTab(
         ananas::WFS::Strings::WfsTabName,
@@ -91,6 +95,9 @@ PluginEditor::PluginEditor(PluginProcessor &p)
 
 PluginEditor::~PluginEditor()
 {
+    // Without the editor, nothing could stop the noise.
+    getProcessor().stopSpeakerTest();
+
     juce::Desktop::getInstance().setDefaultLookAndFeel(nullptr);
     setLookAndFeel(nullptr);
 
