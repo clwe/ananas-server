@@ -48,6 +48,10 @@ PluginProcessor::PluginProcessor()
     updateSourceAreaTree();
     sourceAreaSetup.addChangeListener(this);
 
+    bassManagementTree = persistentTree.getOrCreateChildWithName(ananas::WFS::Identifiers::BassManagementTreeType, nullptr);
+    updateBassManagementTree();
+    bassManagementSetup.addChangeListener(this);
+
     for (uint n{0}; n < ananas::WFS::Constants::NumSources; ++n) {
         // Set up source amplitudes for visualisation.
         virtualSourceAmplitudes.set(static_cast<int>(n), new std::atomic{0.f});
@@ -72,6 +76,7 @@ PluginProcessor::~PluginProcessor()
     linearArraySetup.removeChangeListener(this);
     customLayout.removeChangeListener(this);
     sourceAreaSetup.removeChangeListener(this);
+    bassManagementSetup.removeChangeListener(this);
     stopTimer();
 }
 
@@ -210,12 +215,14 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock &destData)
     removeChildrenWithType(state, ananas::WFS::Identifiers::CustomLayoutTreeType);
     removeChildrenWithType(state, ananas::WFS::Identifiers::LayoutTreeType);
     removeChildrenWithType(state, ananas::WFS::Identifiers::SourceAreaTreeType);
+    removeChildrenWithType(state, ananas::WFS::Identifiers::BassManagementTreeType);
 
     state.addChild(getServer().getSwitches()->toValueTree(), -1, nullptr);
     state.addChild(getServer().getModuleList()->toValueTree(), -1, nullptr);
     state.addChild(linearArraySetup.toValueTree(), -1, nullptr);
     state.addChild(customLayout.toValueTree(), -1, nullptr);
     state.addChild(sourceAreaSetup.toValueTree(), -1, nullptr);
+    state.addChild(bassManagementSetup.toValueTree(), -1, nullptr);
 
     juce::ValueTree layout(ananas::WFS::Identifiers::LayoutTreeType);
     layout.setProperty(ananas::WFS::Identifiers::LayoutModePropertyID, ananas::WFS::toString(layoutMode), nullptr);
@@ -262,6 +269,11 @@ void PluginProcessor::setStateInformation(const void *data, int size)
                 sourceAreaSetup.fromValueTree(savedSourceArea);
             }
 
+            const auto savedBassManagement{getLastChildWithType(tree, ananas::WFS::Identifiers::BassManagementTreeType)};
+            if (savedBassManagement.isValid()) {
+                bassManagementSetup.fromValueTree(savedBassManagement);
+            }
+
             // Projects without a layout mode use the linear array.
             const auto savedLayout{getLastChildWithType(tree, ananas::WFS::Identifiers::LayoutTreeType)};
             setLayoutMode(ananas::WFS::layoutModeFromString(savedLayout[ananas::WFS::Identifiers::LayoutModePropertyID].toString()));
@@ -270,6 +282,7 @@ void PluginProcessor::setStateInformation(const void *data, int size)
             removeChildrenWithType(tree, ananas::WFS::Identifiers::CustomLayoutTreeType);
             removeChildrenWithType(tree, ananas::WFS::Identifiers::LayoutTreeType);
             removeChildrenWithType(tree, ananas::WFS::Identifiers::SourceAreaTreeType);
+            removeChildrenWithType(tree, ananas::WFS::Identifiers::BassManagementTreeType);
 
             apvts.replaceState(tree);
         }
@@ -320,7 +333,20 @@ void PluginProcessor::changeListenerCallback(juce::ChangeBroadcaster *source)
     } else if (source == &sourceAreaSetup) {
         updateSourceAreaTree();
         updateRenderLayout();
+    } else if (source == &bassManagementSetup) {
+        updateBassManagementTree();
+        updateRenderLayout();
     }
+}
+
+void PluginProcessor::updateBassManagementTree()
+{
+    bassManagementTree.copyPropertiesFrom(bassManagementSetup.toValueTree(), nullptr);
+}
+
+ananas::WFS::BassManagementSetup &PluginProcessor::getBassManagementSetup()
+{
+    return bassManagementSetup;
 }
 
 void PluginProcessor::updateSourceAreaTree()
@@ -540,7 +566,7 @@ void PluginProcessor::updateSpeakerTestNoise()
             if (!m.isConnected || !ananas::WFS::shareStream(m.info.firmwareType, target->info.firmwareType)) return true;
             const auto sent{sentSpeakerGeometry.find(m.ip)};
             return m.info.speakerProtocol >= 1 && sent != sentSpeakerGeometry.end()
-                   && sent->second.protocol == 1 && m.info.speakerSetId == sent->second.setId;
+                   && sent->second.protocol >= 1 && m.info.speakerSetId == sent->second.setId;
         })
     };
 
@@ -582,7 +608,7 @@ void PluginProcessor::updateRenderLayout()
     speakerLayout = isCustom ? customLayout.getLayout() : linArr.layout;
     const auto &speakers = speakerLayout;
 
-    renderLayout = ananas::WFS::RenderLayout::compute(speakers, modules);
+    renderLayout = ananas::WFS::RenderLayout::compute(speakers, modules, bassManagementSetup.get());
     renderLayout.sourceArea = sourceAreaSetup.getArea();
 
     // The speakers and their problems, for the speaker table.
@@ -638,7 +664,7 @@ void PluginProcessor::sendSpeakerPositions(const bool resendUnconfirmed)
         if (desired == desiredOutputs.end()) continue;
 
         const auto &outputs{desired->second};
-        const auto protocol{info.speakerProtocol >= 1 ? 1 : 0};
+        const auto protocol{juce::jlimit(0, 2, info.speakerProtocol)};
 
         const auto sent{sentSpeakerGeometry.find(ip)};
         auto shouldSend{sent == sentSpeakerGeometry.end()
@@ -647,12 +673,12 @@ void PluginProcessor::sendSpeakerPositions(const bool resendUnconfirmed)
 
         // Modules don't store positions. If one doesn't confirm what was
         // sent, it has probably rebooted (or missed the message), so send
-        // again. On protocol 1 it echoes the set id; on the legacy protocol
+        // again. From protocol 1 on it echoes the set id; on the legacy protocol
         // only the first two positions, which can't tell a reboot from
         // speakers that really are at the origin.
         if (!shouldSend && resendUnconfirmed &&
             now - sent->second.timeMs >= ananas::WFS::Constants::SpeakerPositionResendIntervalMs) {
-            shouldSend = protocol == 1
+            shouldSend = protocol >= 1
                              ? info.speakerSetId != sent->second.setId
                              : !isEchoedByModule(info, ananas::WFS::RenderLayout::getPositions(outputs));
         }
@@ -661,9 +687,9 @@ void PluginProcessor::sendSpeakerPositions(const bool resendUnconfirmed)
             // Record failed attempts too, so they're retried at the resend
             // interval rather than on every call.
             juce::uint32 setId{0};
-            if (protocol == 1) {
+            if (protocol >= 1) {
                 setId = takeSpeakerSetId();
-                secondarySourceMessenger.sendGeometry(ip, setId, outputs);
+                secondarySourceMessenger.sendGeometry(ip, setId, outputs, protocol);
             } else {
                 secondarySourceMessenger.sendPositions(ip, ananas::WFS::RenderLayout::getPositions(outputs));
             }

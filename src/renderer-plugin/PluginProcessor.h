@@ -13,6 +13,7 @@
 #include "LinearArray.h"
 #include "CustomLayout.h"
 #include "SourceArea.h"
+#include "BassManagement.h"
 #include "SpeakerTest.h"
 
 class PluginProcessor final : public juce::AudioProcessor,
@@ -92,6 +93,9 @@ public:
     // Where sources can be, for the UI to edit.
     [[nodiscard]] ananas::WFS::SourceAreaSetup &getSourceAreaSetup();
 
+    // Crossover and levels of subwoofers, for the UI to edit.
+    [[nodiscard]] ananas::WFS::BassManagementSetup &getBassManagementSetup();
+
     [[nodiscard]] ananas::WFS::LayoutMode getLayoutMode() const;
 
     // Which layout the renderers use. The other one is kept, so switching
@@ -154,6 +158,8 @@ private:
 
     void updateSourceAreaTree();
 
+    void updateBassManagementTree();
+
     // The linear array from the current setup and module list.
     [[nodiscard]] ananas::WFS::LinearArray generateLinearArray() const;
 
@@ -181,6 +187,8 @@ private:
     juce::ValueTree customLayoutTree;
     // The source area, mirrored for the UI.
     juce::ValueTree sourceAreaTree;
+    // The bass management settings, mirrored for the UI.
+    juce::ValueTree bassManagementTree;
 
     ananas::WFS::SecondarySourceMessenger secondarySourceMessenger;
 
@@ -195,6 +203,7 @@ private:
     ananas::WFS::LinearArraySetup linearArraySetup;
     ananas::WFS::CustomLayout customLayout;
     ananas::WFS::SourceAreaSetup sourceAreaSetup;
+    ananas::WFS::BassManagementSetup bassManagementSetup;
     ananas::WFS::LayoutMode layoutMode = ananas::WFS::LayoutMode::linearArray;
     // The speakers in use, as of the last updateRenderLayout().
     ananas::WFS::SpeakerLayout speakerLayout;
@@ -206,7 +215,7 @@ private:
     struct SentGeometry
     {
         std::vector<ananas::WFS::OutputGeometry> outputs;
-        // The speaker protocol it was sent with, and the set id on protocol 1.
+        // The speaker protocol it was sent with, and the set id from protocol 1 on.
         int protocol{0};
         juce::uint32 setId{0};
         juce::uint32 timeMs{0};

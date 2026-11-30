@@ -39,6 +39,17 @@ inline bool operator==(const Direction &a, const Direction &b)
     return juce::exactlyEqual(a.x, b.x) && juce::exactlyEqual(a.y, b.y) && juce::exactlyEqual(a.z, b.z);
 }
 
+// What a speaker plays: everything, or the bass (see BassManagement).
+enum class SpeakerRole
+{
+    fullRange,
+    subwoofer,
+};
+
+// For saving; speakerRoleFromString returns fullRange for anything unknown.
+juce::String toString(SpeakerRole role);
+SpeakerRole speakerRoleFromString(const juce::String &s);
+
 struct Speaker
 {
     juce::Point<float> position;   // metres, array frame
@@ -46,12 +57,13 @@ struct Speaker
     int output = -1;               // output index on that module
     float z = 0.f;                 // metres above the listening plane
     Direction facing;              // where the speaker points
+    SpeakerRole role = SpeakerRole::fullRange;
 };
 
 inline bool operator==(const Speaker &a, const Speaker &b)
 {
     return a.position == b.position && a.moduleIp == b.moduleIp && a.output == b.output
-           && juce::exactlyEqual(a.z, b.z) && a.facing == b.facing;
+           && juce::exactlyEqual(a.z, b.z) && a.facing == b.facing && a.role == b.role;
 }
 
 inline bool operator!=(const Speaker &a, const Speaker &b)

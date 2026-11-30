@@ -40,6 +40,9 @@ namespace ananas::WFS::LayoutFile
                 speaker->setProperty("module", s.moduleIp);
                 speaker->setProperty("output", s.output);
             }
+            if (s.role != SpeakerRole::fullRange) {
+                speaker->setProperty("role", toString(s.role));
+            }
             speakers.add(speaker);
         }
 
@@ -140,6 +143,15 @@ namespace ananas::WFS::LayoutFile
                     continue;
                 }
                 s.facing = direction.normalised();
+            }
+
+            if (entry.hasProperty("role")) {
+                const auto role = entry["role"].toString();
+                s.role = speakerRoleFromString(role);
+                if (toString(s.role) != role) {
+                    result.errors.add(name + " has an unknown \"role\" (\"fullRange\" or \"subwoofer\").");
+                    continue;
+                }
             }
 
             loaded.push_back(std::move(s));

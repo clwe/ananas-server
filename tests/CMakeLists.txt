@@ -12,6 +12,8 @@ target_sources(ananas_tests
         LayoutFileTests.cpp
         IemLayoutTests.cpp
         SourceAreaTests.cpp
+        BassManagementTests.cpp
+        ${CMAKE_SOURCE_DIR}/src/renderer-plugin/BassManagement.cpp
         SpeakerTestTests.cpp
         ${CMAKE_SOURCE_DIR}/src/renderer-plugin/SpeakerTest.cpp
         ModuleListTests.cpp

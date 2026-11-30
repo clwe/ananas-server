@@ -31,11 +31,11 @@ namespace ananas::WFS
     }
 
     bool SecondarySourceMessenger::sendGeometry(const juce::String &moduleIP, const juce::uint32 setId,
-                                                const std::vector<OutputGeometry> &outputs)
+                                                const std::vector<OutputGeometry> &outputs, const int protocol)
     {
         jassert(setId != 0); // 0 means "nothing received" to the module
 
-        // About 870 bytes for 16 outputs: one datagram.
+        // About 1000 bytes for 16 outputs on protocol 2: one datagram.
         juce::OSCBundle bundle;
 
         // OSC has no unsigned int; the module reads the same 32 bits back
@@ -53,7 +53,11 @@ namespace ananas::WFS
             output.addFloat32(o.facing.x);
             output.addFloat32(o.facing.y);
             output.addFloat32(o.facing.z);
-            output.addFloat32(o.isUsed ? 1.f : 0.f);
+            output.addFloat32(o.isUsed ? o.gain : 0.f);
+            if (protocol >= 2) {
+                output.addFloat32(o.role == SpeakerRole::subwoofer ? 1.f : 0.f);
+                output.addFloat32(o.crossoverHz);
+            }
             bundle.addElement(output);
         }
 

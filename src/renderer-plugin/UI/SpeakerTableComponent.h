@@ -6,6 +6,7 @@
 #include "../CustomLayout.h"
 #include "../LayoutFile.h"
 #include "../SourceArea.h"
+#include "../BassManagement.h"
 #include "../SpeakerTest.h"
 #include "LayoutView.h"
 
@@ -14,7 +15,7 @@ namespace ananas::WFS::UI
     /**
      * Table of the speakers the renderers use, with the problems
      * checkLayout() found, and the choice between the linear array and the
-     * custom layout; and the source area.
+     * custom layout; the source area; and the bass management.
      *
      * Shows the processor's SpeakerLayout node in the dynamic tree; reads the
      * layout mode, the source area and the modules from the persistent tree. With the custom
@@ -31,6 +32,7 @@ namespace ananas::WFS::UI
                               juce::ValueTree &persistentTree,
                               CustomLayout &customLayout,
                               SourceAreaSetup &sourceAreaSetup,
+                              BassManagementSetup &bassManagementSetup,
                               std::function<void(LayoutMode)> onLayoutModeSelected,
                               std::function<void()> onConvertToCustomLayout,
                               std::function<const SpeakerLayout &()> getLayoutToSave,
@@ -79,6 +81,7 @@ namespace ananas::WFS::UI
                 Direction facing;
                 juce::String moduleIp;
                 int output = -1;
+                SpeakerRole role = SpeakerRole::fullRange;
                 // Worst LayoutProblem::Severity, as an int; -1 if none.
                 int severity = -1;
                 juce::StringArray problems;
@@ -117,6 +120,8 @@ namespace ananas::WFS::UI
             std::function<void(int index, Direction facing)> onFacingEdited;
             std::function<void(int index, const juce::String &moduleIp, int output)> onModuleEdited;
 
+            std::function<void(int index, SpeakerRole role)> onRoleEdited;
+
             std::function<void(int index)> onTestClicked;
 
             void setTestState(const SpeakerTestState &state);
@@ -124,6 +129,7 @@ namespace ananas::WFS::UI
         private:
             class TestCell;
             class NumberCell;
+            class RoleCell;
             class ModuleCell;
             class OutputCell;
 
@@ -158,6 +164,8 @@ namespace ananas::WFS::UI
         // invalid values, which then come back through the tree.
         void applySourceAreaFields();
 
+        void applyBassManagementFields();
+
         void confirmReplacingCustomLayout(const juce::String &message, std::function<void()> replace);
 
         void saveLayout();
@@ -174,6 +182,7 @@ namespace ananas::WFS::UI
 
         CustomLayout &customLayout;
         SourceAreaSetup &sourceAreaSetup;
+        BassManagementSetup &bassManagementSetup;
         std::function<void(LayoutMode)> onLayoutModeSelected;
         std::function<void()> onConvertToCustomLayout;
         std::function<const SpeakerLayout &()> getLayoutToSave;
@@ -186,6 +195,7 @@ namespace ananas::WFS::UI
         juce::ValueTree layoutNode;
         juce::ValueTree modulesNode;
         juce::ValueTree sourceAreaNode;
+        juce::ValueTree bassManagementNode;
 
         juce::Label title;
         juce::Label layoutModeLabel;
@@ -206,6 +216,10 @@ namespace ananas::WFS::UI
         juce::Label sourceAreaXLabel;
         juce::Label sourceAreaYLabel;
         juce::TextEditor sourceAreaXFrom, sourceAreaXTo, sourceAreaYFrom, sourceAreaYTo;
+        // Crossover (Hz) and levels (dB) for layouts with subwoofers.
+        juce::Label crossoverLabel, subLevelLabel, masterLevelLabel;
+        juce::TextEditor crossoverField, subLevelField, masterLevelField;
+        juce::ToggleButton highpassMainsButton;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SpeakerTableComponent)
     };

@@ -229,6 +229,13 @@ namespace ananas::WFS
         inline static const juce::Identifier LinearArraySlotIndexPropertyID{"index"};
         inline static const juce::Identifier LinearArraySlotModuleIpPropertyID{"moduleIp"};
 
+        // See BassManagement; saved with the project.
+        inline static const juce::Identifier BassManagementTreeType{"BassManagement"};
+        inline static const juce::Identifier BassCrossoverPropertyID{"crossoverHz"};
+        inline static const juce::Identifier BassHighpassMainsPropertyID{"highpassMains"};
+        inline static const juce::Identifier BassSubLevelPropertyID{"subLevelDb"};
+        inline static const juce::Identifier BassMasterLevelPropertyID{"masterLevelDb"};
+
         // The speakers the renderers use, with the problems checkLayout()
         // found; derived, so mirrored in the dynamic tree.
         inline static const juce::Identifier SpeakerLayoutTreeType{"SpeakerLayout"};
@@ -251,6 +258,7 @@ namespace ananas::WFS
         inline static const juce::Identifier SpeakerFacingZPropertyID{"nz"};
         inline static const juce::Identifier SpeakerModuleIpPropertyID{"moduleIp"};
         inline static const juce::Identifier SpeakerOutputPropertyID{"output"};
+        inline static const juce::Identifier SpeakerRolePropertyID{"role"};
         // Worst LayoutProblem::Severity of the speaker's problems, as an int;
         // -1 if there are none.
         inline static const juce::Identifier SpeakerSeverityPropertyID{"severity"};

@@ -41,4 +41,14 @@ void SpeakerLayout::setSpeakers(std::vector<Speaker> newSpeakers)
 {
     speakers = std::move(newSpeakers);
 }
+
+    juce::String toString(const SpeakerRole role)
+    {
+        return role == SpeakerRole::subwoofer ? "subwoofer" : "fullRange";
+    }
+
+    SpeakerRole speakerRoleFromString(const juce::String &s)
+    {
+        return s == "subwoofer" ? SpeakerRole::subwoofer : SpeakerRole::fullRange;
+    }
 }

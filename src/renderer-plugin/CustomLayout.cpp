@@ -81,6 +81,15 @@ namespace ananas::WFS
         apply(std::move(speakers));
     }
 
+    void CustomLayout::setRole(const int index, const SpeakerRole role)
+    {
+        if (!isValidIndex(index)) return;
+
+        auto speakers = layout.getSpeakers();
+        speakers[static_cast<size_t>(index)].role = role;
+        apply(std::move(speakers));
+    }
+
     void CustomLayout::setModule(const int index, const juce::String &moduleIp, const int output)
     {
         if (!isValidIndex(index)) return;
@@ -128,6 +137,7 @@ namespace ananas::WFS
             speaker.setProperty(Identifiers::SpeakerFacingZPropertyID, s.facing.z, nullptr);
             speaker.setProperty(Identifiers::SpeakerModuleIpPropertyID, s.moduleIp, nullptr);
             speaker.setProperty(Identifiers::SpeakerOutputPropertyID, s.output, nullptr);
+            speaker.setProperty(Identifiers::SpeakerRolePropertyID, toString(s.role), nullptr);
             tree.addChild(speaker, -1, nullptr);
         }
 
@@ -154,6 +164,7 @@ namespace ananas::WFS
                         child.getProperty(Identifiers::SpeakerFacingZPropertyID, defaultFacing.z)};
             s.moduleIp = child[Identifiers::SpeakerModuleIpPropertyID].toString();
             s.output = child.getProperty(Identifiers::SpeakerOutputPropertyID, -1);
+            s.role = speakerRoleFromString(child[Identifiers::SpeakerRolePropertyID].toString());
             indexed.emplace_back(child.getProperty(Identifiers::SpeakerIndexPropertyID, static_cast<int>(indexed.size())), s);
         }
 

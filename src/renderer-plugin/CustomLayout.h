@@ -53,6 +53,8 @@ namespace ananas::WFS
 
         void setFacing(int index, Direction facing);
 
+        void setRole(int index, SpeakerRole role);
+
         // An empty IP disconnects the speaker from any module.
         void setModule(int index, const juce::String &moduleIp, int output);
 

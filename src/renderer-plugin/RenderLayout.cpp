@@ -8,7 +8,13 @@ namespace ananas::WFS
         return info.speakerProtocol >= 1 ? Constants::MaxPositionMetres : Constants::LegacyMaxPositionMetres;
     }
 
-    RenderLayout RenderLayout::compute(const SpeakerLayout& speakerLayout, const std::vector<ModuleList::Entry> &modules)
+    bool supportsSubwoofers(const ModuleInfo &info)
+    {
+        return info.firmwareType == ::ananas::Utils::FirmwareType::ambisonicsModule && info.speakerProtocol >= 2;
+    }
+
+    RenderLayout RenderLayout::compute(const SpeakerLayout& speakerLayout, const std::vector<ModuleList::Entry> &modules,
+                                       const BassManagement &bassManagement)
     {
         RenderLayout layout;
 
@@ -21,6 +27,12 @@ namespace ananas::WFS
 
         layout.numRenderedSources = static_cast<int>(Constants::NumSources);
 
+        // Ambisonics speakers by role, whether or not their module is connected,
+        // so the gains stay put when one drops out.
+        auto numMains = 0, numSubs = 0;
+        // Whether any sub really plays the bass; otherwise the mains keep it.
+        auto hasActiveSub = false;
+
         for (const auto &s: speakerLayout.getSpeakers()) {
             if (s.moduleIp.isEmpty()) continue; // no module drives it
 
@@ -31,8 +43,32 @@ namespace ananas::WFS
             const auto numOutputs = static_cast<int>(outputs.size());
             if (s.output < 0 || s.output >= numOutputs) continue;
 
-            outputs[static_cast<size_t>(s.output)] = {s.position, s.z, s.facing, true};
-            layout.assignedModuleTypes[s.moduleIp] = modulesByIp[s.moduleIp]->info.firmwareType;
+            outputs[static_cast<size_t>(s.output)] = {s.position, s.z, s.facing, true, 1.f, s.role};
+            const auto &module = *modulesByIp[s.moduleIp];
+            layout.assignedModuleTypes[s.moduleIp] = module.info.firmwareType;
+
+            if (module.info.firmwareType == ananas::Utils::FirmwareType::ambisonicsModule) {
+                ++(s.role == SpeakerRole::subwoofer ? numSubs : numMains);
+            }
+            if (s.role == SpeakerRole::subwoofer && module.isConnected && supportsSubwoofers(module.info)) {
+                hasActiveSub = true;
+            }
+        }
+
+        for (const auto &m: modules) {
+            const auto isManaged = hasActiveSub
+                                   && m.info.firmwareType == ananas::Utils::FirmwareType::ambisonicsModule;
+
+            for (auto &o: layout.moduleOutputs[m.ip]) {
+                // A sub the module can't play as one is a full-range speaker.
+                if (!supportsSubwoofers(m.info)) o.role = SpeakerRole::fullRange;
+                if (!hasActiveSub) o.role = SpeakerRole::fullRange;
+                if (!o.isUsed || !isManaged) continue;
+
+                const auto isSub = o.role == SpeakerRole::subwoofer;
+                o.gain = isSub ? bassManagement.getSubGain(numMains, numSubs) : bassManagement.getMainGain();
+                o.crossoverHz = isSub || bassManagement.highpassMains ? bassManagement.crossoverHz : 0.f;
+            }
         }
 
         // check the maximum possible number of sources that can be rendered for WFS

@@ -279,13 +279,15 @@ Positions stay on the server; the firmware never stores or hardcodes them.
       uses the lowest. Measure the decoder's CPU cost per output first. For
       horizontal-only arrays, consider 2-D (circular) Ambisonics: 2N+1
       channels instead of (N+1)².
-- [ ] **Subwoofers (bass management), possible TODO.** Rooms like CCRMA
-      Studio E have a left and a right sub next to the dome speakers. A
-      speaker role (full-range / subwoofer) and a crossover setting; sub
-      outputs get a first-order decode towards the sub, lowpassed, and the
-      main speakers optionally the matching highpass; subs don't count for
-      rmax. Needs speaker protocol 2 (`/ss/<j>` with role and crossover).
-      Proposal: `teensy-audiosync/docs/firmware-handover-subwoofers.md`.
+- [ ] **Subwoofers (bass management).** Written, not yet tested on hardware.
+      A role per speaker (table, layout file, project), and `BassManagement`
+      (crossover, highpass for the full-range speakers, sub level, headroom;
+      Speakers tab, saved with the project). `RenderLayout::compute` derives
+      gain, role and crossover per output; Ambisonics modules on speaker
+      protocol 2 get them as nine floats. Subs count for rmax. Contract:
+      `teensy-audiosync/docs/firmware-handover-subwoofers.md`.
+      Open: the sub gain (full-range speakers / subs) is a rough guide,
+      to be checked by measurement; WFS subs.
 - [ ] **Decoder for irregular layouts.** With arbitrary speaker layouts (see
       "Speaker layouts"), the firmware's sampling decoder may need to be
       replaced or complemented, e.g. by AllRAD.

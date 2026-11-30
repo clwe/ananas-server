@@ -4,6 +4,7 @@
 #include <ClientInfo.h>
 #include <juce_graphics/juce_graphics.h>
 #include "SpeakerLayout.h"
+#include "BassManagement.h"
 #include "SourceArea.h"
 #include "WFSUtils.h"
 
@@ -11,7 +12,8 @@ namespace ananas::WFS
 {
     /**
      * What one module output gets: exactly what /ss/<j> sends (position, z,
-     * facing, and gain 1 or 0 for whether a speaker uses it).
+     * facing, gain (0 if no speaker uses it), and on protocol 2 role and
+     * crossover).
      */
     struct OutputGeometry
     {
@@ -21,11 +23,17 @@ namespace ananas::WFS
         // Whether a speaker in the layout uses this output; unused outputs
         // are muted (on modules that support it).
         bool isUsed = false;
+        // Linear; only applies while the output is used.
+        float gain = 1.f;
+        SpeakerRole role = SpeakerRole::fullRange;
+        // Lowpass for a subwoofer, highpass for a full-range speaker; 0: none.
+        float crossoverHz = 0.f;
     };
 
     inline bool operator==(const OutputGeometry &a, const OutputGeometry &b)
     {
-        return a.position == b.position && juce::exactlyEqual(a.z, b.z) && a.facing == b.facing && a.isUsed == b.isUsed;
+        return a.position == b.position && juce::exactlyEqual(a.z, b.z) && a.facing == b.facing && a.isUsed == b.isUsed
+               && juce::exactlyEqual(a.gain, b.gain) && a.role == b.role && juce::exactlyEqual(a.crossoverHz, b.crossoverHz);
     }
 
     inline bool operator!=(const OutputGeometry &a, const OutputGeometry &b)
@@ -44,6 +52,10 @@ namespace ananas::WFS
     // also clamp source x to it), by the speaker protocol it announces.
     float getMaxPositionMetres(const ModuleInfo &info);
 
+    // Whether the module can play an output as a subwoofer (Ambisonics modules
+    // on speaker protocol 2).
+    bool supportsSubwoofers(const ModuleInfo &info);
+
     /**
      * What the renderers and modules need, derived from a SpeakerLayout and the module
      * list: each module's speaker positions, and the sources all WFS modules can
@@ -51,7 +63,8 @@ namespace ananas::WFS
      */
     struct RenderLayout
     {
-        static RenderLayout compute(const SpeakerLayout& speakerLayout, const std::vector<ModuleList::Entry> &modules);
+        static RenderLayout compute(const SpeakerLayout& speakerLayout, const std::vector<ModuleList::Entry> &modules,
+                                    const BassManagement &bassManagement = {});
 
         [[nodiscard]] juce::var toVar() const;
 

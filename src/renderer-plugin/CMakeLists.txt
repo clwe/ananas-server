@@ -48,6 +48,7 @@ target_sources(ananasRenderer
         IemLayout.cpp
         LayoutCheck.cpp
         SourceArea.cpp
+        BassManagement.cpp
         SpeakerTest.cpp
         PluginEditor.cpp
         PluginProcessor.cpp

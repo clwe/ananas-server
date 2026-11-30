@@ -44,6 +44,7 @@ namespace ananas::WFS
         for (size_t i = 0; i < speakers.size(); ++i) {
             const auto &s = speakers[i];
             const auto index = static_cast<int>(i);
+            const auto isSub = s.role == SpeakerRole::subwoofer;
 
             if (s.moduleIp.isEmpty()) {
                 problems.push_back({Type::noModule, Severity::info, index, {},
@@ -62,8 +63,14 @@ namespace ananas::WFS
                         problems.push_back({Type::moduleNotConnected, Severity::warning, index, s.moduleIp,
                                             "Module " + s.moduleIp + " isn't connected."});
                     }
+                    // A module that isn't connected hasn't announced its protocol.
+                    if (isSub && module.isConnected && !supportsSubwoofers(module.info)) {
+                        problems.push_back({Type::subwooferNotSupported, Severity::warning, index, s.moduleIp,
+                                            "Module " + s.moduleIp + " doesn't support subwoofers; it plays this "
+                                            "one full-range."});
+                    }
                     if (module.info.firmwareType == ::ananas::Utils::FirmwareType::wfsModule) {
-                        if (std::abs(s.position.y) > ArrayLineToleranceMetres) {
+                        if (!isSub && std::abs(s.position.y) > ArrayLineToleranceMetres) {
                             problems.push_back({Type::wfsSpeakerOffArrayLine, Severity::warning, index, s.moduleIp,
                                                 "WFS speakers must be on y = 0 for now."});
                         }
@@ -73,11 +80,11 @@ namespace ananas::WFS
                                                 "Module " + s.moduleIp + " clips positions beyond "
                                                 + juce::String{maxPosition, 2} + " m from the centre."});
                         }
-                        if (s.facing.horizontalLength() < MinHorizontalFacing) {
+                        if (!isSub && s.facing.horizontalLength() < MinHorizontalFacing) {
                             problems.push_back({Type::wfsSpeakerNotHorizontal, Severity::warning, index, s.moduleIp,
                                                 "WFS speakers need to face sideways, not up or down."});
                         }
-                        if (std::abs(s.z) > HeightToleranceMetres) {
+                        if (!isSub && std::abs(s.z) > HeightToleranceMetres) {
                             problems.push_back({Type::wfsHeightIgnored, Severity::info, index, s.moduleIp,
                                                 "WFS ignores the height."});
                         }
@@ -93,7 +100,8 @@ namespace ananas::WFS
             }
 
             for (size_t j = 0; j < speakers.size(); ++j) {
-                if (j == i) continue;
+                // A sub and a full-range speaker may share a position.
+                if (j == i || s.role != speakers[j].role) continue;
                 if (s.position.getDistanceFrom(speakers[j].position) < SamePositionToleranceMetres) {
                     problems.push_back({Type::samePosition, Severity::warning, index, s.moduleIp,
                                         "Speaker " + juce::String{j + 1} + " is at the same position."});
@@ -174,6 +182,7 @@ namespace ananas::WFS
             speaker.setProperty(Identifiers::SpeakerFacingZPropertyID, s.facing.z, nullptr);
             speaker.setProperty(Identifiers::SpeakerModuleIpPropertyID, s.moduleIp, nullptr);
             speaker.setProperty(Identifiers::SpeakerOutputPropertyID, s.output, nullptr);
+            speaker.setProperty(Identifiers::SpeakerRolePropertyID, toString(s.role), nullptr);
             speaker.setProperty(Identifiers::SpeakerSeverityPropertyID, severities[i], nullptr);
             speaker.setProperty(Identifiers::SpeakerProblemsPropertyID, descriptions[i].joinIntoString("\n"), nullptr);
             tree.addChild(speaker, -1, nullptr);

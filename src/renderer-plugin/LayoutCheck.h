@@ -41,6 +41,9 @@ namespace ananas::WFS
             // A WFS module's speaker above or below the listening plane; WFS
             // is horizontal and ignores the height.
             wfsHeightIgnored,
+            // A subwoofer on a module that plays it as a full-range speaker:
+            // only Ambisonics modules on speaker protocol 2 know subwoofers.
+            subwooferNotSupported,
             // A module that drives speakers has an output no speaker uses. On
             // speaker protocol 1 the server mutes it (info); on older firmware
             // it still plays, at the origin (warning). Not tied to one speaker.

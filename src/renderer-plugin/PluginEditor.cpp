@@ -28,6 +28,7 @@ PluginEditor::PluginEditor(PluginProcessor &p)
           getProcessor().getPersistentTree(),
           getProcessor().getCustomLayout(),
           getProcessor().getSourceAreaSetup(),
+          getProcessor().getBassManagementSetup(),
           [this](const ananas::WFS::LayoutMode mode)
           {
               getProcessor().setLayoutMode(mode);

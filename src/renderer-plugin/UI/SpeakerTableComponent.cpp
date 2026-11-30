@@ -22,6 +22,7 @@ namespace ananas::WFS::UI
             zColumnId,
             facingColumnId,
             tiltColumnId,
+            roleColumnId,
             moduleColumnId,
             outputColumnId,
             problemsColumnId,
@@ -38,6 +39,7 @@ namespace ananas::WFS::UI
         const auto TiltLabel = juce::String::fromUTF8("Tilt (\xc2\xb0)");
         const TableColumns::ColumnHeader FacingColumn{facingColumnId, FacingLabel, 85, 30, -1, ColumnFlags, juce::Justification::centredRight};
         const TableColumns::ColumnHeader TiltColumn{tiltColumnId, TiltLabel, 75, 30, -1, ColumnFlags, juce::Justification::centredRight};
+        const TableColumns::ColumnHeader RoleColumn{roleColumnId, "Role", 95, 60, -1, ColumnFlags, juce::Justification::centredLeft};
         const TableColumns::ColumnHeader ModuleColumn{moduleColumnId, "Module", 200, 30, -1, ColumnFlags, juce::Justification::centredLeft};
         const TableColumns::ColumnHeader OutputColumn{outputColumnId, "Output", 70, 30, -1, ColumnFlags, juce::Justification::centred};
         const TableColumns::ColumnHeader ProblemsColumn{problemsColumnId, "Problems", 400, 30, -1, ColumnFlags, juce::Justification::centredLeft};
@@ -60,6 +62,11 @@ namespace ananas::WFS::UI
         juce::String formatDegrees(const float value)
         {
             return juce::String{value, 1};
+        }
+
+        juce::String getRoleName(const SpeakerRole role)
+        {
+            return role == SpeakerRole::subwoofer ? "Subwoofer" : "Full-range";
         }
 
         bool isEditableColumn(const int columnId)
@@ -150,6 +157,34 @@ namespace ananas::WFS::UI
         Table &table;
         int row = 0;
         int column = xColumnId;
+    };
+
+    // Item ID = role + 1.
+    class SpeakerTableComponent::Table::RoleCell final : public juce::ComboBox
+    {
+    public:
+        explicit RoleCell(Table &t) : table(t)
+        {
+            for (const auto role: {SpeakerRole::fullRange, SpeakerRole::subwoofer}) {
+                addItem(getRoleName(role), static_cast<int>(role) + 1);
+            }
+            onChange = [this]
+            {
+                if (row >= table.getNumRows() || !table.onRoleEdited) return;
+                table.onRoleEdited(table.rows[static_cast<size_t>(row)].index,
+                                   static_cast<SpeakerRole>(getSelectedId() - 1));
+            };
+        }
+
+        void show(const int rowNumber)
+        {
+            row = rowNumber;
+            setSelectedId(static_cast<int>(table.rows[static_cast<size_t>(row)].role) + 1, juce::dontSendNotification);
+        }
+
+    private:
+        Table &table;
+        int row = 0;
     };
 
     // The module driving the speaker: the known modules, plus the current one
@@ -292,6 +327,7 @@ namespace ananas::WFS::UI
                                                  juce::ValueTree &persistentTree,
                                                  CustomLayout &customLayoutRef,
                                                  SourceAreaSetup &sourceAreaSetupRef,
+                                                 BassManagementSetup &bassManagementSetupRef,
                                                  std::function<void(LayoutMode)> onLayoutModeSelectedCallback,
                                                  std::function<void()> onConvertToCustomLayoutCallback,
                                                  std::function<const SpeakerLayout &()> getLayoutToSaveCallback,
@@ -299,6 +335,7 @@ namespace ananas::WFS::UI
                                                  std::function<juce::Point<float>()> getListenerPositionCallback)
         : customLayout(customLayoutRef),
           sourceAreaSetup(sourceAreaSetupRef),
+          bassManagementSetup(bassManagementSetupRef),
           onLayoutModeSelected(std::move(onLayoutModeSelectedCallback)),
           onConvertToCustomLayout(std::move(onConvertToCustomLayoutCallback)),
           getLayoutToSave(std::move(getLayoutToSaveCallback)),
@@ -307,7 +344,8 @@ namespace ananas::WFS::UI
           speakerLayoutNode(dynamicTree.getChildWithName(Identifiers::SpeakerLayoutTreeType)),
           layoutNode(persistentTree.getChildWithName(Identifiers::LayoutTreeType)),
           modulesNode(persistentTree.getChildWithName(::ananas::Utils::Identifiers::ModulesParamID)),
-          sourceAreaNode(persistentTree.getChildWithName(Identifiers::SourceAreaTreeType))
+          sourceAreaNode(persistentTree.getChildWithName(Identifiers::SourceAreaTreeType)),
+          bassManagementNode(persistentTree.getChildWithName(Identifiers::BassManagementTreeType))
     {
         addAndMakeVisible(title);
         addAndMakeVisible(layoutModeLabel);
@@ -392,6 +430,10 @@ namespace ananas::WFS::UI
         {
             customLayout.setModule(index, ip, output);
         };
+        table.onRoleEdited = [this](const int index, const SpeakerRole role)
+        {
+            customLayout.setRole(index, role);
+        };
         table.onTestClicked = [this](const int index) { toggleSpeakerTest(index); };
 
         sourceAreaXLabel.setText("Source area x (m)", juce::dontSendNotification);
@@ -412,6 +454,35 @@ namespace ananas::WFS::UI
             field->onFocusLost = [this] { applySourceAreaFields(); };
             addAndMakeVisible(field);
         }
+
+        const auto setUpBassField = [this](juce::Label &label, juce::TextEditor &field, const juce::String &text,
+                                           const juce::String &tooltip)
+        {
+            label.setText(text, juce::dontSendNotification);
+            label.setJustificationType(juce::Justification::centredRight);
+            label.setTooltip(tooltip);
+            addAndMakeVisible(label);
+            field.setInputRestrictions(6, "-.0123456789");
+            field.setJustification(juce::Justification::centredRight);
+            field.setTooltip(tooltip);
+            field.onReturnKey = [this] { applyBassManagementFields(); };
+            field.onFocusLost = [this] { applyBassManagementFields(); };
+            addAndMakeVisible(field);
+        };
+        setUpBassField(crossoverLabel, crossoverField, "Crossover (Hz)",
+                       "With subwoofers: their lowpass, and the highpass of the full-range speakers (20 to 500 Hz). "
+                       "Ambisonics modules only.");
+        setUpBassField(subLevelLabel, subLevelField, "Sub level (dB)",
+                       "Added to the subwoofers' computed gain (number of full-range speakers / number of "
+                       "subwoofers; 16 at most in total).");
+        setUpBassField(masterLevelLabel, masterLevelField, "Headroom (dB)",
+                       "With subwoofers: attenuates all Ambisonics speakers, full-range and subwoofers alike (0 or "
+                       "negative), so the subwoofers' gain doesn't make them clip.");
+        highpassMainsButton.setButtonText("Highpass full-range");
+        highpassMainsButton.setTooltip("Without it, full-range speakers and subwoofers partly cancel around the "
+                                       "crossover.");
+        highpassMainsButton.onClick = [this] { applyBassManagementFields(); };
+        addAndMakeVisible(highpassMainsButton);
 
         moduleProblemsLabel.setJustificationType(juce::Justification::topLeft);
         moduleProblemsLabel.setColour(juce::Label::textColourId, juce::Colours::darkorange.darker(.3f));
@@ -440,6 +511,7 @@ namespace ananas::WFS::UI
         layoutNode.addListener(this);
         modulesNode.addListener(this);
         sourceAreaNode.addListener(this);
+        bassManagementNode.addListener(this);
         update();
     }
 
@@ -449,6 +521,7 @@ namespace ananas::WFS::UI
         layoutNode.removeListener(this);
         modulesNode.removeListener(this);
         sourceAreaNode.removeListener(this);
+        bassManagementNode.removeListener(this);
         cancelPendingUpdate();
         stopTimer();
     }
@@ -482,6 +555,16 @@ namespace ananas::WFS::UI
         // The table on the left, the view (and the source area under it) on
         // the right.
         auto right = bounds.removeFromRight(juce::roundToInt(static_cast<float>(bounds.getWidth()) * .42f));
+        auto levels = right.removeFromBottom(30);
+        auto crossover = right.removeFromBottom(30);
+        crossoverLabel.setBounds(crossover.removeFromLeft(120));
+        crossoverField.setBounds(crossover.removeFromLeft(55).reduced(2));
+        crossover.removeFromLeft(10);
+        highpassMainsButton.setBounds(crossover.removeFromLeft(160));
+        subLevelLabel.setBounds(levels.removeFromLeft(120));
+        subLevelField.setBounds(levels.removeFromLeft(55).reduced(2));
+        masterLevelLabel.setBounds(levels.removeFromLeft(105));
+        masterLevelField.setBounds(levels.removeFromLeft(55).reduced(2));
         auto area = right.removeFromBottom(30);
         right.removeFromBottom(5);
         layoutView.setBounds(right);
@@ -500,6 +583,25 @@ namespace ananas::WFS::UI
         sourceAreaSetup.setX(sourceAreaXFrom.getText().getFloatValue(), sourceAreaXTo.getText().getFloatValue());
         sourceAreaSetup.setY(sourceAreaYFrom.getText().getFloatValue(), sourceAreaYTo.getText().getFloatValue());
         // Show what was applied, also if nothing changed (e.g. invalid text).
+        triggerAsyncUpdate();
+    }
+
+    void SpeakerTableComponent::applyBassManagementFields()
+    {
+        // Empty fields keep their value.
+        const auto read = [](const juce::TextEditor &field, const float current)
+        {
+            const auto text = field.getText();
+            return text.containsAnyOf("0123456789") ? text.getFloatValue() : current;
+        };
+
+        auto settings = bassManagementSetup.get();
+        settings.crossoverHz = read(crossoverField, settings.crossoverHz);
+        settings.subLevelDb = read(subLevelField, settings.subLevelDb);
+        settings.masterLevelDb = read(masterLevelField, settings.masterLevelDb);
+        settings.highpassMains = highpassMainsButton.getToggleState();
+        bassManagementSetup.set(settings);
+        // Show what was applied, also if nothing changed.
         triggerAsyncUpdate();
     }
 
@@ -609,6 +711,7 @@ namespace ananas::WFS::UI
                                    speaker[Identifiers::SpeakerFacingZPropertyID]}.normalised();
             row.moduleIp = speaker[Identifiers::SpeakerModuleIpPropertyID].toString();
             row.output = speaker[Identifiers::SpeakerOutputPropertyID];
+            row.role = speakerRoleFromString(speaker[Identifiers::SpeakerRolePropertyID].toString());
             row.severity = speaker[Identifiers::SpeakerSeverityPropertyID];
             row.problems = juce::StringArray::fromLines(speaker[Identifiers::SpeakerProblemsPropertyID].toString());
             row.problems.removeEmptyStrings();
@@ -636,6 +739,17 @@ namespace ananas::WFS::UI
         sourceAreaXTo.setText(juce::String{sourceArea.xTo, 2}, juce::dontSendNotification);
         sourceAreaYFrom.setText(juce::String{sourceArea.yFrom, 2}, juce::dontSendNotification);
         sourceAreaYTo.setText(juce::String{sourceArea.yTo, 2}, juce::dontSendNotification);
+
+        // Don't overwrite what the user is typing.
+        const auto showNumber = [](juce::TextEditor &field, const float value)
+        {
+            if (!field.hasKeyboardFocus(true)) field.setText(juce::String{value, 1}, juce::dontSendNotification);
+        };
+        showNumber(crossoverField, bassManagementNode[Identifiers::BassCrossoverPropertyID]);
+        showNumber(subLevelField, bassManagementNode[Identifiers::BassSubLevelPropertyID]);
+        showNumber(masterLevelField, bassManagementNode[Identifiers::BassMasterLevelPropertyID]);
+        highpassMainsButton.setToggleState(bassManagementNode[Identifiers::BassHighpassMainsPropertyID],
+                                           juce::dontSendNotification);
 
         const auto moduleProblems = speakerLayoutNode[Identifiers::SpeakerLayoutModuleProblemsPropertyID].toString();
         moduleProblemsLabel.setText(moduleProblems, juce::dontSendNotification);
@@ -852,6 +966,7 @@ namespace ananas::WFS::UI
         addColumn(ZColumn);
         addColumn(FacingColumn);
         addColumn(TiltColumn);
+        addColumn(RoleColumn);
         addColumn(ModuleColumn);
         addColumn(OutputColumn);
         addColumn(ProblemsColumn);
@@ -940,6 +1055,8 @@ namespace ananas::WFS::UI
                 break;
             case tiltColumnId: text = formatDegrees(row.facing.tiltDegrees());
                 break;
+            case roleColumnId: text = getRoleName(row.role);
+                break;
             case moduleColumnId: text = row.moduleIp.isEmpty() ? juce::String::fromUTF8("–") : row.moduleIp;
                 break;
             case outputColumnId: text = row.output < 0 ? juce::String::fromUTF8("–") : juce::String{row.output};
@@ -980,6 +1097,16 @@ namespace ananas::WFS::UI
         if (!wantsComponent) {
             delete existing;
             return nullptr;
+        }
+
+        if (columnId == roleColumnId) {
+            auto *cell = dynamic_cast<RoleCell *>(existing);
+            if (cell == nullptr) {
+                delete existing;
+                cell = new RoleCell{*this};
+            }
+            cell->show(rowNumber);
+            return cell;
         }
 
         if (columnId != moduleColumnId && columnId != outputColumnId) {
