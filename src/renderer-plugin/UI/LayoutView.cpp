@@ -118,6 +118,36 @@ namespace ananas::WFS::UI
         repaint();
     }
 
+    void LayoutView::setSpeakerTest(const SpeakerTestState &state)
+    {
+        if (state.speaker == testedSpeaker && state.isPlaying == isTestPlaying) return;
+        testedSpeaker = state.speaker;
+        isTestPlaying = state.isPlaying;
+        repaint();
+    }
+
+    std::vector<LayoutView::ViewSpeaker> LayoutView::getSpeakersAt(const juce::Point<float> view) const
+    {
+        const auto radius = getSpeakerIconSize() / 2.f + HitTolerance;
+        const auto getDistance = [this, view](const ViewSpeaker &s) { return toView(s.position).getDistanceFrom(view); };
+
+        std::vector<ViewSpeaker> hit;
+        std::copy_if(speakers.begin(), speakers.end(), std::back_inserter(hit),
+                     [&](const ViewSpeaker &s) { return getDistance(s) <= radius; });
+        std::stable_sort(hit.begin(), hit.end(), [&](const ViewSpeaker &a, const ViewSpeaker &b)
+        {
+            return getDistance(a) < getDistance(b);
+        });
+        return hit;
+    }
+
+    const LayoutView::ViewSpeaker *LayoutView::findSpeaker(const int index) const
+    {
+        const auto it = std::find_if(speakers.begin(), speakers.end(),
+                                     [index](const ViewSpeaker &s) { return s.index == index; });
+        return it != speakers.end() ? &*it : nullptr;
+    }
+
     juce::Point<float> LayoutView::toView(const juce::Point<float> metres) const
     {
         return {offset.x + metres.x * scale, offset.y - metres.y * scale};
@@ -241,6 +271,13 @@ namespace ananas::WFS::UI
                 g.fillEllipse(circle.expanded(5.f));
             }
 
+            // Noise: a filled circle while it plays, an outline until then.
+            if (s.index == testedSpeaker) {
+                g.setColour(juce::Colours::limegreen);
+                if (isTestPlaying) g.fillEllipse(circle.expanded(8.f));
+                else g.drawEllipse(circle.expanded(7.f), 2.f);
+            }
+
             g.setColour(colour);
             g.fillPath(icon, transform);
             g.setColour(colour.darker(.6f));
@@ -265,18 +302,6 @@ namespace ananas::WFS::UI
 
     void LayoutView::mouseDown(const juce::MouseEvent &event)
     {
-        if (!onSpeakerClicked) return;
-
-        auto closest = -1;
-        auto closestDistance = getSpeakerIconSize() / 2.f + HitTolerance;
-        for (const auto &s: speakers) {
-            const auto d = toView(s.position).getDistanceFrom(event.position);
-            if (d <= closestDistance) {
-                closest = s.index;
-                closestDistance = d;
-            }
-        }
-
-        onSpeakerClicked(closest, event.mods);
+        if (onClicked) onClicked(getSpeakersAt(event.position), event.mods);
     }
 }

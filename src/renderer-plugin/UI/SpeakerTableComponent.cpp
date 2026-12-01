@@ -358,6 +358,12 @@ namespace ananas::WFS::UI
         addChildComponent(assignModuleButton);
         addAndMakeVisible(table);
         addAndMakeVisible(layoutView);
+        addAndMakeVisible(speakerTestButton);
+        speakerTestButton.setButtonText("Speaker test");
+        speakerTestButton.setTooltip("Click a speaker in the view to play pink noise on it, and again (or next to it) "
+                                     "to stop. Everything else is silent meanwhile.");
+        speakerTestButton.onClick = [this] { setSpeakerTestMode(speakerTestButton.getToggleState()); };
+        addAndMakeVisible(speakerTestLabel);
         addAndMakeVisible(moduleProblemsLabel);
 
         title.setFont(juce::Font{juce::FontOptions{18.f, juce::Font::bold}});
@@ -525,8 +531,14 @@ namespace ananas::WFS::UI
         {
             layoutView.setSelection(selection);
         };
-        layoutView.onSpeakerClicked = [this](const int index, const juce::ModifierKeys &modifiers)
+        layoutView.onClicked = [this](const std::vector<LayoutView::ViewSpeaker> &speakers, const juce::ModifierKeys &modifiers)
         {
+            if (speakerTestButton.getToggleState()) {
+                if (!modifiers.isPopupMenu()) speakersClicked(speakers);
+                return;
+            }
+
+            const auto index = speakers.empty() ? -1 : speakers.front().index;
             auto selection = table.getSelectedRows();
             if (modifiers.isCommandDown() || modifiers.isShiftDown()) {
                 // Add or remove one speaker; empty space changes nothing.
@@ -604,6 +616,9 @@ namespace ananas::WFS::UI
         masterLevelField.setBounds(levels.removeFromLeft(55).reduced(2));
         auto area = right.removeFromBottom(30);
         right.removeFromBottom(5);
+        auto testRow = right.removeFromTop(26);
+        speakerTestButton.setBounds(testRow.removeFromLeft(115));
+        speakerTestLabel.setBounds(testRow);
         layoutView.setBounds(right);
         maxVolumeField.setBounds(filterRowRest.removeFromRight(55).reduced(2));
         maxVolumeLabel.setBounds(filterRowRest.removeFromRight(115));
@@ -653,6 +668,58 @@ namespace ananas::WFS::UI
         updateSpeakerTest();
     }
 
+    namespace
+    {
+        juce::String describeSpeaker(const LayoutView::ViewSpeaker &s)
+        {
+            return juce::String{s.index + 1} + " (" + juce::String{s.z, 2} + " m): "
+                   + (s.moduleIp.isEmpty() ? juce::String{"no module"}
+                                           : s.moduleIp + ", output " + juce::String{s.output});
+        }
+    }
+
+    void SpeakerTableComponent::setSpeakerTestMode(const bool shouldBeOn)
+    {
+        speakerTestButton.setToggleState(shouldBeOn, juce::dontSendNotification);
+        if (!shouldBeOn && stopSpeakerTest) stopSpeakerTest();
+        updateSpeakerTest();
+    }
+
+    void SpeakerTableComponent::speakersClicked(const std::vector<LayoutView::ViewSpeaker> &speakers)
+    {
+        if (!startSpeakerTest || !stopSpeakerTest || !getSpeakerTestState) return;
+
+        const auto play = [this](const int index)
+        {
+            // Show it in the table as well.
+            juce::SparseSet<int> selection;
+            selection.addRange({index, index + 1});
+            table.setSelectedRows(selection);
+            toggleSpeakerTest(index);
+        };
+
+        if (speakers.empty()) {
+            stopSpeakerTest();
+            updateSpeakerTest();
+        } else if (speakers.size() == 1) {
+            play(speakers.front().index);
+        } else {
+            // Above one another, seen from the top: the highest first.
+            auto sorted = speakers;
+            std::stable_sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) { return a.z > b.z; });
+            juce::PopupMenu menu;
+            for (const auto &s: sorted) {
+                menu.addItem(s.index + 1, describeSpeaker(s), true, s.index == getSpeakerTestState().speaker);
+            }
+            menu.showMenuAsync(juce::PopupMenu::Options(), [play, safe = SafePointer{this}](const int result)
+            {
+                // Not if the mode ended while the menu was open.
+                if (result == 0 || safe == nullptr || !safe->speakerTestButton.getToggleState()) return;
+                play(result - 1);
+            });
+        }
+    }
+
     void SpeakerTableComponent::toggleSpeakerTest(const int index)
     {
         if (!startSpeakerTest || !stopSpeakerTest || !getSpeakerTestState) return;
@@ -673,10 +740,22 @@ namespace ananas::WFS::UI
     {
         if (!getSpeakerTestState) return;
 
-        if (!isShowing() && stopSpeakerTest) stopSpeakerTest();
+        if (!isShowing()) {
+            speakerTestButton.setToggleState(false, juce::dontSendNotification);
+            if (stopSpeakerTest) stopSpeakerTest();
+        }
 
         const auto state = getSpeakerTestState();
         table.setTestState(state);
+        layoutView.setSpeakerTest(state);
+
+        juce::String text;
+        if (const auto *s = layoutView.findSpeaker(state.speaker)) {
+            text = describeSpeaker(*s) + (state.isPlaying ? "" : ", waiting...");
+        } else if (speakerTestButton.getToggleState()) {
+            text = "Click a speaker below.";
+        }
+        speakerTestLabel.setText(text, juce::dontSendNotification);
 
         if (state.problem != shownTestProblem) {
             shownTestProblem = state.problem;
@@ -760,7 +839,7 @@ namespace ananas::WFS::UI
 
         std::vector<LayoutView::ViewSpeaker> viewSpeakers;
         for (const auto &row: rows) {
-            viewSpeakers.push_back({row.index, {row.x, row.y}, row.z, row.facing, row.moduleIp, row.severity});
+            viewSpeakers.push_back({row.index, {row.x, row.y}, row.z, row.facing, row.moduleIp, row.severity, row.output});
         }
         layoutView.setSpeakers(std::move(viewSpeakers));
         layoutView.setSelection(table.getSelectedRows());

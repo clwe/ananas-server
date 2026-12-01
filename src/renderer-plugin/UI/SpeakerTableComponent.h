@@ -147,6 +147,12 @@ namespace ananas::WFS::UI
         // Starts the noise on a speaker, or stops it if it plays there.
         void toggleSpeakerTest(int index);
 
+        // Speaker test mode: clicks in the view play noise. Leaving it stops
+        // the noise.
+        void setSpeakerTestMode(bool shouldBeOn);
+
+        void speakersClicked(const std::vector<LayoutView::ViewSpeaker> &speakers);
+
         // Shows the test's state in the table, and stops it when the tab is
         // left.
         void updateSpeakerTest();
@@ -210,6 +216,8 @@ namespace ananas::WFS::UI
         std::vector<ModuleOption> moduleOptions;
         Table table;
         LayoutView layoutView;
+        juce::ToggleButton speakerTestButton;
+        juce::Label speakerTestLabel;
         // Problems that concern a module rather than a speaker.
         juce::Label moduleProblemsLabel;
         // Where sources can be: x and y, each from ... to, in metres.

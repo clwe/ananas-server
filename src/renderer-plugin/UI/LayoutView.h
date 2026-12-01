@@ -3,6 +3,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "../SpeakerLayout.h"
+#include "../SpeakerTest.h"
 
 namespace ananas::WFS::UI
 {
@@ -29,6 +30,7 @@ namespace ananas::WFS::UI
             juce::String moduleIp;
             // Worst LayoutProblem::Severity, as an int; -1 if none.
             int severity = -1;
+            int output = -1;
         };
 
         LayoutView();
@@ -54,6 +56,15 @@ namespace ananas::WFS::UI
         // Speaker indices to highlight.
         void setSelection(const juce::SparseSet<int> &selection);
 
+        // Marks the speaker that plays noise, or is about to.
+        void setSpeakerTest(const SpeakerTestState &state);
+
+        // The speakers at a point, closest first. Several, if they're above
+        // one another.
+        [[nodiscard]] std::vector<ViewSpeaker> getSpeakersAt(juce::Point<float> view) const;
+
+        [[nodiscard]] const ViewSpeaker *findSpeaker(int index) const;
+
         // Metres (array frame) to component coordinates, and back.
         [[nodiscard]] juce::Point<float> toView(juce::Point<float> metres) const;
         [[nodiscard]] juce::Point<float> toMetres(juce::Point<float> view) const;
@@ -70,8 +81,9 @@ namespace ananas::WFS::UI
 
         void mouseDown(const juce::MouseEvent &event) override;
 
-        // A click on a speaker (by index), or on empty space (-1).
-        std::function<void(int index, const juce::ModifierKeys &modifiers)> onSpeakerClicked;
+        // A click, with the speakers at that point, closest first; none on
+        // empty space.
+        std::function<void(const std::vector<ViewSpeaker> &speakers, const juce::ModifierKeys &modifiers)> onClicked;
 
     private:
         void updateTransform();
@@ -82,6 +94,8 @@ namespace ananas::WFS::UI
         std::optional<juce::Point<float>> listener;
         std::optional<juce::Rectangle<float>> extraArea;
         juce::SparseSet<int> selected;
+        int testedSpeaker = -1;
+        bool isTestPlaying = false;
         // Colours by module, in order of appearance, so they stay stable.
         juce::StringArray moduleOrder;
 

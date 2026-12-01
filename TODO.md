@@ -162,7 +162,8 @@ Positions stay on the server; the firmware never stores or hardcodes them.
       export, EBU ADM YAML (needs a small YAML parser), SSR ASDF.
 - [ ] **Speaker identification:** play noise on one module output at a time,
       to find which physical speaker is wired where.
-      "Noise" column in the Speakers tab. Pink noise made by the module, after
+      "Noise" column in the Speakers tab, or clicking speakers in its view
+      ("Speaker test"). Pink noise made by the module, after
       all rendering, at the same level for every speaker (`/identify`,
       `teensy-audiosync/docs/firmware-handover-identify.md`). Works on
       hardware.
