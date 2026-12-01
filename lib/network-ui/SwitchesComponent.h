@@ -59,6 +59,8 @@ namespace ananas::UI
 
             void paintCell(juce::Graphics &, int rowNumber, int columnId, int width, int height, bool rowIsSelected) override;
 
+            juce::String getCellTooltip(int rowNumber, int columnId) override;
+
             void resized() override;
 
             Component *refreshComponentForCell(int rowNumber, int columnId, bool isRowSelected, Component *existingComponentToUpdate) override;
@@ -87,12 +89,16 @@ namespace ananas::UI
                 juce::String ip;
                 juce::String username;
                 juce::String password;
-                juce::int32 freqDriftPPB{0};
-                juce::int32 offsetNS{0};
+                // Empty if there's none.
+                juce::var freqDriftPPB;
+                juce::var offsetNS;
+                juce::String status;
+                bool isOk{false};
             };
 
             inline static const juce::Array<int> editableColumnIDs{1, 2, 3};
             constexpr static int passwordColumnID{3};
+            constexpr static int statusColumnID{8};
             juce::Array<Row> rows;
         };
 

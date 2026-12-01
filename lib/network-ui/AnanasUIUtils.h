@@ -44,6 +44,14 @@ namespace ananas::UI
         inline static const juce::String OverlayInitialText{"Looking for network..."};
         inline static const juce::String OverlayNoNetworkText{"No network connection."};
 
+        static juce::String formatWithThousandsSeparator(const juce::int64 value)
+        {
+            std::stringstream ss;
+            ss.imbue(std::locale("en_GB.UTF-8"));
+            ss << value;
+            return ss.str();
+        }
+
         static juce::String formatWithThousandsSeparator(const int value)
         {
             std::stringstream ss;
@@ -171,6 +179,11 @@ namespace ananas::UI
             5, "Offset (ns)", 100, 30, -1,
             juce::TableHeaderComponent::notSortable,
             juce::Justification::centredRight
+        };
+        inline static const ColumnHeader SwitchesTableStatus{
+            8, "PTP status", 400, 30, -1,
+            juce::TableHeaderComponent::notSortable,
+            juce::Justification::centredLeft
         };
         inline static const ColumnHeader SwitchesTableResetPTP{
             6, "Reset PTP", 75, 30, -1,

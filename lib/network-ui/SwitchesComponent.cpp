@@ -160,6 +160,7 @@ namespace ananas::UI
         addColumn(TableColumns::SwitchesTablePassword);
         addColumn(TableColumns::SwitchesTableDrift);
         addColumn(TableColumns::SwitchesTableOffset);
+        addColumn(TableColumns::SwitchesTableStatus);
         addColumn(TableColumns::SwitchesTableResetPTP);
         addColumn(TableColumns::SwitchesTableRemoveSwitch);
 
@@ -183,6 +184,8 @@ namespace ananas::UI
             row.password = switchNode.getProperty(Utils::Identifiers::SwitchPasswordPropertyID);
             row.freqDriftPPB = switchNode.getProperty(Utils::Identifiers::SwitchFreqDriftPropertyId);
             row.offsetNS = switchNode.getProperty(Utils::Identifiers::SwitchOffsetPropertyId);
+            row.status = switchNode.getProperty(Utils::Identifiers::SwitchStatusPropertyId).toString();
+            row.isOk = switchNode.getProperty(Utils::Identifiers::SwitchStatusIsOkPropertyId);
 
             rows.add(row);
         }
@@ -213,21 +216,38 @@ namespace ananas::UI
         juce::ignoreUnused(rowIsSelected);
 
         if (rowNumber < rows.size()) {
-            const auto &[id, ip, username, password, drift, offset] = rows[rowNumber];
+            const auto &row{rows.getReference(rowNumber)};
             juce::String text;
 
+            // A dash while there's no value.
+            const auto format{
+                [&row](const juce::var &value)
+                {
+                    if (row.status.isEmpty()) return juce::String{};
+                    return value.toString().isEmpty() ? juce::String::fromUTF8("\u2013")
+                                                      : Strings::formatWithThousandsSeparator(static_cast<juce::int64>(value));
+                }
+            };
+
             switch (columnId) {
-                case 4: text = Strings::formatWithThousandsSeparator(drift);
+                case 4: text = format(row.freqDriftPPB);
                     break;
-                case 5: text = Strings::formatWithThousandsSeparator(offset);
+                case 5: text = format(row.offsetNS);
+                    break;
+                case statusColumnID: text = row.status;
                     break;
                 default: break;
             }
 
-            g.setColour(findColour(textColourId));
+            g.setColour(columnId == statusColumnID && !row.isOk ? juce::Colours::darkorange.darker(.3f) : findColour(textColourId));
             g.setFont(juce::Font{juce::FontOptions{14.f}});
             g.drawText(text, 2, 0, width - 4, height, getJustification(columnId), true);
         }
+    }
+
+    juce::String SwitchesComponent::SwitchesTable::getCellTooltip(const int rowNumber, const int columnId)
+    {
+        return columnId == statusColumnID && rowNumber >= 0 && rowNumber < rows.size() ? rows.getReference(rowNumber).status : juce::String{};
     }
 
     void SwitchesComponent::SwitchesTable::resized()

@@ -62,6 +62,69 @@ public:
             expect(!savedSwitch1.hasProperty(ananas::Utils::Identifiers::SwitchOffsetPropertyId));
         }
 
+        beginTest("PTP status");
+        {
+            using Status = ananas::SwitchPtpStatus;
+            const auto parse{[](const char *json) { return Status::fromResponse(juce::JSON::parse(json)); }};
+
+            // Values are strings in the switch's JSON.
+            const auto following{parse(R"([{"freq-drift":"-1234","gm-clock-id":"ab:cd","i-am-gm":"false","offset":"-17"}])")};
+            expect(following.isOk);
+            expectEquals(following.text, juce::String{"Following ab:cd"});
+            expect(following.freqDrift == juce::int64{-1234} && following.offset == juce::int64{-17});
+
+            const auto grandmaster{parse(R"([{"freq-drift":"0","gm-clock-id":"ab:cd","i-am-gm":"true","offset":"0"}])")};
+            expect(!grandmaster.isOk && grandmaster.text.contains("grandmaster"));
+            expect(!grandmaster.freqDrift && !grandmaster.offset);
+            expect(parse(R"([{"i-am-gm":true,"offset":"0","freq-drift":"0"}])").text == grandmaster.text);
+
+            const auto notRunning{parse(R"([{".about":"ports are not running","name":"ptp1"}])")};
+            expect(!notRunning.isOk && !notRunning.offset);
+            expectEquals(notRunning.text, juce::String{"PTP: ports are not running"});
+
+            // Random times, beyond 32 bits.
+            const auto garbage{parse(R"([{"freq-drift":"5","gm-clock-id":"ab","i-am-gm":"false","offset":"281474976709160875000"}])")};
+            expect(!garbage.isOk);
+            const auto big{parse(R"([{"freq-drift":"5","gm-clock-id":"ab","i-am-gm":"false","offset":"-9000000000000"}])")};
+            expect(!big.isOk && big.text.endsWith("not settled") && big.offset == juce::int64{-9000000000000});
+            expect(!parse(R"([{"freq-drift":"100001","i-am-gm":"false","offset":"0"}])").isOk);
+            expect(parse(R"([{"freq-drift":"-100000","i-am-gm":"false","offset":"100000"}])").isOk);
+
+            expect(!parse(R"([{"i-am-gm":"false","name":"ptp1"}])").isOk);
+            expectEquals(parse("[]").text, juce::String{"Waiting for PTP"});
+            expectEquals(Status::fromResponse({}).text, juce::String{"No response"});
+            expectEquals(parse(R"({"error":401,"message":"Unauthorized"})").text, juce::String{"Error: Unauthorized"});
+            expectEquals(parse(R"({"error":400,"message":"Bad Request","detail":"no such item"})").text, juce::String{"Error: no such item"});
+            expect(!parse(R"("text")").isOk);
+            expect(!parse(R"([1])").isOk);
+            expect(!parse(R"([null])").isOk);
+        }
+
+        beginTest("Old values don't stay when the switch stops following");
+        {
+            using Ids = ananas::Utils::Identifiers;
+            const auto get{
+                [&list](const juce::Identifier &property)
+                {
+                    return list.toValueTree(true).getChildWithProperty(Ids::SwitchIdentifierPropertyID, "switch_1")[property].toString();
+                }
+            };
+            expectEquals(get(Ids::SwitchOffsetPropertyId), juce::String{"-5"});
+            for (const auto *json: {R"([{"i-am-gm":"true","freq-drift":"0","offset":"0"}])", "[]", R"({"error":401})"}) {
+                list.handleResponse("switch_1", response);
+                expectEquals(get(Ids::SwitchOffsetPropertyId), juce::String{"-5"});
+                list.handleResponse("switch_1", juce::JSON::parse(json));
+                expectEquals(get(Ids::SwitchOffsetPropertyId), juce::String{});
+                expectEquals(get(Ids::SwitchFreqDriftPropertyId), juce::String{});
+            }
+            list.handleResponse("switch_1", response);
+            list.handleResponse("switch_1", {});
+            expectEquals(get(Ids::SwitchStatusPropertyId), juce::String{"No response"});
+            expectEquals(get(Ids::SwitchOffsetPropertyId), juce::String{});
+            // Nothing of it is saved.
+            expect(!list.toValueTree().getChild(0).hasProperty(Ids::SwitchStatusPropertyId));
+        }
+
         beginTest("Entries for the switch inspector");
         {
             const auto entries{list.getEntries()};

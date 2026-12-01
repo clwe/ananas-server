@@ -4,14 +4,35 @@
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 #include <juce_data_structures/juce_data_structures.h>
+#include <optional>
 
 namespace ananas
 {
+    /**
+     * What a switch's PTP monitor says.
+     */
+    struct SwitchPtpStatus
+    {
+        // For the user.
+        juce::String text;
+        // Whether it follows a time authority, and has settled.
+        bool isOk{false};
+        // In ns per second, and ns; only while it follows another clock.
+        std::optional<juce::int64> freqDrift, offset;
+
+        // Beyond these, the switch hasn't settled (or sends wrong times).
+        static constexpr juce::int64 MaxFreqDrift{100'000};
+        static constexpr juce::int64 MaxOffsetNs{100'000};
+
+        /**
+         * @param response Parsed JSON; void if there was no response.
+         */
+        static SwitchPtpStatus fromResponse(const juce::var &response);
+    };
+
     class SwitchInfo
     {
     public:
-        void update(const juce::var *response);
-
         [[nodiscard]] juce::ValueTree toValueTree(bool includeStatus = false) const;
 
         static SwitchInfo fromValueTree(const juce::ValueTree& tree);
@@ -21,22 +42,7 @@ namespace ananas
         juce::String password;
         bool shouldResetPtp{false};
         juce::String lastError;
-    private:
-        juce::var info;
-
-        juce::String clockID;
-        juce::int64 freqDrift{0};
-        juce::String gmClockID;
-        uint8_t gmPriority1{0};
-        uint8_t gmPriority2{0};
-        bool iAmGm{false};
-        juce::String masterClockID;
-        juce::String name;
-        juce::int64 offset{0};
-        uint8_t priority1{0};
-        uint8_t priority2{0};
-        juce::String slavePort;
-        uint64_t slavePortDelay{0};
+        SwitchPtpStatus ptpStatus;
     };
 
     class SwitchList final : public juce::ChangeBroadcaster

@@ -3,19 +3,66 @@
 
 namespace ananas
 {
-    void SwitchInfo::update(const juce::var *response)
+    SwitchPtpStatus SwitchPtpStatus::fromResponse(const juce::var &response)
     {
-        info = *response;
-        const auto *obj{response->getDynamicObject()};
-        if (obj->hasProperty(Utils::Identifiers::SwitchClockIdPropertyId)) {
-            clockID = obj->getProperty(Utils::Identifiers::SwitchClockIdPropertyId);
+        using Ids = Utils::Identifiers;
+        SwitchPtpStatus status;
+
+        if (response.isVoid()) {
+            status.text = "No response";
+            return status;
         }
-        if (obj->hasProperty(Utils::Identifiers::SwitchFreqDriftPropertyId)) {
-            freqDrift = obj->getProperty(Utils::Identifiers::SwitchFreqDriftPropertyId);
+
+        const auto *entries{response.getArray()};
+        if (entries == nullptr) {
+            // An error: {"error": 401, "message": "Unauthorized", "detail": ...}
+            const auto detail{response.getProperty(Ids::SwitchErrorDetailPropertyId, {}).toString()};
+            const auto message{response.getProperty(Ids::SwitchErrorMessagePropertyId, {}).toString()};
+            status.text = "Error: " + (detail.isNotEmpty() ? detail : message.isNotEmpty() ? message : juce::String{"unknown"});
+            return status;
         }
-        if (obj->hasProperty(Utils::Identifiers::SwitchOffsetPropertyId)) {
-            offset = obj->getProperty(Utils::Identifiers::SwitchOffsetPropertyId);
+
+        // Also the response to disabling and enabling PTP.
+        if (entries->isEmpty()) {
+            status.text = "Waiting for PTP";
+            return status;
         }
+
+        const auto &monitor{entries->getReference(0)};
+
+        // E.g. "ports are not running".
+        if (const auto about{monitor.getProperty(Ids::SwitchAboutPropertyId, {}).toString()}; about.isNotEmpty()) {
+            status.text = "PTP: " + about;
+            return status;
+        }
+
+        // It also reports a drift and an offset then, which mean nothing.
+        if (monitor.getProperty(Ids::SwitchIAmGmPropertyId, {}).toString() == "true"
+            || monitor.getProperty(Ids::SwitchIAmGmPropertyId, {}) == juce::var{true}) {
+            status.text = "No time authority: the switch is the grandmaster";
+            return status;
+        }
+
+        const auto read{
+            [&monitor](const juce::Identifier &id) -> std::optional<juce::int64>
+            {
+                if (!monitor.hasProperty(id)) return {};
+                return static_cast<juce::int64>(monitor[id]);
+            }
+        };
+        status.freqDrift = read(Ids::SwitchFreqDriftPropertyId);
+        status.offset = read(Ids::SwitchOffsetPropertyId);
+        if (!status.freqDrift || !status.offset) {
+            status.text = "PTP: not synchronised";
+            return status;
+        }
+
+        const auto gm{monitor.getProperty(Ids::SwitchGmClockIdPropertyId, {}).toString()};
+        status.text = gm.isNotEmpty() ? "Following " + gm : juce::String{"Following a time authority"};
+        const auto isWithin{[](const juce::int64 v, const juce::int64 limit) { return v <= limit && v >= -limit; }};
+        status.isOk = isWithin(*status.freqDrift, MaxFreqDrift) && isWithin(*status.offset, MaxOffsetNs);
+        if (!status.isOk) status.text << ", not settled";
+        return status;
     }
 
     juce::ValueTree SwitchInfo::toValueTree(const bool includeStatus) const
@@ -25,8 +72,14 @@ namespace ananas
         tree.setProperty(Utils::Identifiers::SwitchUsernamePropertyID, username, nullptr);
         tree.setProperty(Utils::Identifiers::SwitchPasswordPropertyID, password, nullptr);
         if (includeStatus) {
-            tree.setProperty(Utils::Identifiers::SwitchFreqDriftPropertyId, freqDrift, nullptr);
-            tree.setProperty(Utils::Identifiers::SwitchOffsetPropertyId, offset, nullptr);
+            tree.setProperty(Utils::Identifiers::SwitchStatusPropertyId, ptpStatus.text, nullptr);
+            tree.setProperty(Utils::Identifiers::SwitchStatusIsOkPropertyId, ptpStatus.isOk, nullptr);
+            // Empty, rather than missing, when there's none: the old values
+            // would stay otherwise.
+            tree.setProperty(Utils::Identifiers::SwitchFreqDriftPropertyId,
+                             ptpStatus.freqDrift ? juce::var{*ptpStatus.freqDrift} : juce::var{juce::String{}}, nullptr);
+            tree.setProperty(Utils::Identifiers::SwitchOffsetPropertyId,
+                             ptpStatus.offset ? juce::var{*ptpStatus.offset} : juce::var{juce::String{}}, nullptr);
         }
         return tree;
     }
@@ -64,6 +117,7 @@ namespace ananas
                 s.password = password;
                 // An error from the old settings no longer applies.
                 s.lastError = {};
+                s.ptpStatus = {};
                 changed = true;
             }
         }
@@ -123,28 +177,18 @@ namespace ananas
             const auto iter{switches.find(switchID)};
             if (iter == switches.end()) return;
 
-            if (!response.isArray()) {
+            iter->second.ptpStatus = SwitchPtpStatus::fromResponse(response);
+
+            if (response.isArray()) {
+                iter->second.lastError = {};
+            } else {
                 // Probably an error response, e.g. incorrect ip/username/password.
-                // Report it once rather than on every poll.
-                // TODO: Indicate this in the UI.
+                // Log it once rather than on every poll.
                 const auto error{response.isVoid() ? juce::String{"no response"} : juce::JSON::toString(response, true)};
                 if (error != iter->second.lastError) {
                     std::cerr << "Switch " << iter->second.ip << ": " << error << std::endl;
                     iter->second.lastError = error;
                 }
-                // Nothing the UI shows has changed.
-                return;
-            }
-
-            if (response.getArray()->isEmpty()) {
-                // TODO: maybe don't make this dreadful assumption.
-                //  Thing is, the switch returns an empty JSON array on
-                //  (successful) PTP disable/enable.
-                iter->second.lastError = {};
-            } else {
-                iter->second.lastError = {};
-                const auto switchInfo{response.getArray()->getFirst()};
-                iter->second.update(&switchInfo);
             }
         }
 

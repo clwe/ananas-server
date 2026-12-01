@@ -328,17 +328,14 @@ Positions stay on the server; the firmware never stores or hardcodes them.
 
 ## Timing and clocking
 
-- [ ] **Show the switch's PTP status in the switch table.** The PTP monitor
+- [x] **Show the switch's PTP status in the switch table.** The PTP monitor
       answers without error even when nothing is synchronised, e.g.
-      `[{".about":"ports are not running","name":"ptp1"}]` (PTP enabled, but
-      no port linked), or `"i-am-gm":"true"` (the switch is the grandmaster
-      itself, so it reports no offset and a drift of 0, and the time
-      authority isn't leading). `SwitchList::handleResponse` swallows both;
-      `SwitchInfo` parses `i-am-gm` and `gm-clock-id` but doesn't use them.
-      Show a status per switch: the `.about` text, "grandmaster (should
-      follow the time authority)", or "following <gm-clock-id>", next to
-      drift and offset. Both cases happened in a test setup and were only
-      found by querying the switch by hand.
+      `[{".about":"ports are not running","name":"ptp1"}]`, or
+      `"i-am-gm":"true"` (no time authority). The table kept showing the last
+      drift and offset then. Now a status column (`SwitchPtpStatus`):
+      following which clock, settled or not (100 ppm, 100 us), grandmaster,
+      errors, no response; drift and offset only while it follows a clock.
+      Tested with the switch.
 
 - [ ] Adaptive resampling on the server, so audio devices other than the Teensy
       authority can be used without drift (see

@@ -94,6 +94,12 @@ namespace ananas
             inline const static juce::Identifier SwitchMasterClockIdPropertyId{"master-clock-id"};
             inline const static juce::Identifier SwitchNamePropertyId{"name"};
             inline const static juce::Identifier SwitchOffsetPropertyId{"offset"};
+            inline const static juce::Identifier SwitchAboutPropertyId{".about"};
+            inline const static juce::Identifier SwitchErrorMessagePropertyId{"message"};
+            inline const static juce::Identifier SwitchErrorDetailPropertyId{"detail"};
+            // For the UI, not from the switch.
+            inline const static juce::Identifier SwitchStatusPropertyId{"ptpStatus"};
+            inline const static juce::Identifier SwitchStatusIsOkPropertyId{"ptpStatusIsOk"};
             inline const static juce::Identifier SwitchPriority1PropertyId{"priority1"};
             inline const static juce::Identifier SwitchPriority2PropertyId{"priority2"};
             inline const static juce::Identifier SwitchSlavePortPropertyId{"slave-port"};
