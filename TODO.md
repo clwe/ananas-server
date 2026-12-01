@@ -332,8 +332,9 @@ Positions stay on the server; the firmware never stores or hardcodes them.
 - [ ] Reset PTP on the switch automatically when its relayed time jumps, e.g.
       after the time authority rebooted.
 - [ ] Investigate the timestamp corrections (about −12/+11 ms) seen right
-      after adding a switch in the UI; the switch inspector starts a `curl`
-      process.
+      after adding a switch in the UI. The switch inspector started a `curl`
+      process for every request then; it uses a socket now, so check whether
+      they still occur.
 
 ## Robustness and cleanup
 

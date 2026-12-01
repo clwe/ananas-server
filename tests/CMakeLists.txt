@@ -20,6 +20,7 @@ target_sources(ananas_tests
         ${CMAKE_SOURCE_DIR}/src/renderer-plugin/SpeakerTest.cpp
         ModuleListTests.cpp
         SwitchListTests.cpp
+        HttpRequestTests.cpp
         ValueTreeUtilsTests.cpp
         AmbisonicEncoderTests.cpp
         AmbisonicsRendererTests.cpp

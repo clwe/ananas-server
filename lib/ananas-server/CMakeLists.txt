@@ -5,6 +5,7 @@ add_library(ananas_server
         ClientInfo.cpp
         AuthorityInfo.cpp
         SwitchInfo.cpp
+        HttpRequest.cpp
 )
 
 set_target_properties(ananas_server PROPERTIES

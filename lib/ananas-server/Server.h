@@ -297,13 +297,10 @@ namespace ananas::Server
 
         //======================================================================
 
-        class SwitchInspector final : public AnanasThread,
-                                      private juce::Thread::Listener
+        class SwitchInspector final : public AnanasThread
         {
         public:
             SwitchInspector(const Utils::ThreadParams &p, SwitchList &switches);
-
-            ~SwitchInspector() override;
 
             bool connect() override;
 
@@ -311,36 +308,19 @@ namespace ananas::Server
             void runImpl() override;
 
         private:
-            // Called when the thread is asked to stop: ends a running curl
-            // request, so the thread stops promptly instead of being killed
-            // (which crashed the host on quit), unless a PTP reset is running.
-            void exitSignalSent() override;
-
-            // Until curl has ended, so it doesn't stay behind as a zombie.
-            void waitForCurl();
-
             SwitchList &switches;
-            juce::ChildProcess curl;
-            int curlTimeoutS{0};
-            // Guards starting and killing curl, and isResettingPtp.
-            juce::CriticalSection curlLock;
-            bool isResettingPtp{false};
 
             /**
-             * E.g. curl -s -k -u admin:emeraude http://192.168.10.1/rest/system/ptp/monitor -d \'{"numbers":"0","once":""}\' -H "content-type: application/json"
-             * @param ip
-             * @param username
-             * @param password
-             * @param path
-             * @param postData
-             * @return
+             * A request to the switch's REST API. Given up when the thread is
+             * asked to stop, unless evenWhenStopping.
+             * @return The response; void if there was none.
              */
-            juce::var curlRequest(const juce::String &ip,
-                                  const juce::String &username,
-                                  const juce::String &password,
-                                  const juce::StringRef &path,
-                                  const juce::String &postData,
-                                  bool evenWhenStopping = false);
+            [[nodiscard]] juce::var request(const juce::String &ip,
+                                            const juce::String &username,
+                                            const juce::String &password,
+                                            const juce::StringRef &path,
+                                            const juce::String &postData,
+                                            bool evenWhenStopping = false) const;
 
             JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SwitchInspector);
         };

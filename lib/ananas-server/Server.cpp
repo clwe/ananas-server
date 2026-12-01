@@ -2,6 +2,7 @@
 #include "Server.h"
 #include <AnanasUtils.h>
 #include <AuthorityInfo.h>
+#include "HttpRequest.h"
 #include <chrono>
 #include <thread>
 #include <cstring>
@@ -646,21 +647,6 @@ namespace ananas::Server
     ) : AnanasThread(p),
         switches(switches)
     {
-        addListener(this);
-    }
-
-    Server::SwitchInspector::~SwitchInspector()
-    {
-        removeListener(this);
-    }
-
-    void Server::SwitchInspector::exitSignalSent()
-    {
-        const juce::ScopedLock sl{curlLock};
-        // Not once it has been waited for: its process ID may be in use again.
-        if (!isResettingPtp && curl.isRunning()) {
-            curl.kill();
-        }
     }
 
     void Server::SwitchInspector::runImpl()
@@ -680,23 +666,15 @@ namespace ananas::Server
                 if (switches.takePtpResetRequest(s.id)) {
                     // Disabling and re-enabling PTP belong together: once
                     // started, finish both, even if asked to stop meanwhile.
-                    {
-                        const juce::ScopedLock sl{curlLock};
-                        isResettingPtp = true;
-                    }
                     jsonData.getDynamicObject()->setProperty("numbers", "0");
-                    response = curlRequest(s.ip, s.username, s.password, Constants::SwitchDisablePtpPath, juce::JSON::toString(jsonData), true);
+                    response = request(s.ip, s.username, s.password, Constants::SwitchDisablePtpPath, juce::JSON::toString(jsonData), true);
                     switches.handleResponse(s.id, response);
-                    response = curlRequest(s.ip, s.username, s.password, Constants::SwitchEnablePtpPath, juce::JSON::toString(jsonData), true);
+                    response = request(s.ip, s.username, s.password, Constants::SwitchEnablePtpPath, juce::JSON::toString(jsonData), true);
                     switches.handleResponse(s.id, response);
-                    {
-                        const juce::ScopedLock sl{curlLock};
-                        isResettingPtp = false;
-                    }
                 } else {
                     jsonData.getDynamicObject()->setProperty("numbers", "0");
                     jsonData.getDynamicObject()->setProperty("once", "");
-                    response = curlRequest(s.ip, s.username, s.password, Constants::SwitchMonitorPtpPath, juce::JSON::toString(jsonData));
+                    response = request(s.ip, s.username, s.password, Constants::SwitchMonitorPtpPath, juce::JSON::toString(jsonData));
                     // A request ended because the thread is stopping isn't a
                     // switch error; don't report it as one.
                     if (threadShouldExit()) break;
@@ -718,55 +696,18 @@ namespace ananas::Server
         return true;
     }
 
-    juce::var Server::SwitchInspector::curlRequest(const juce::String &ip,
-                                                   const juce::String &username,
-                                                   const juce::String &password,
-                                                   const juce::StringRef &path,
-                                                   const juce::String &postData,
-                                                   const bool evenWhenStopping)
+    juce::var Server::SwitchInspector::request(const juce::String &ip,
+                                               const juce::String &username,
+                                               const juce::String &password,
+                                               const juce::StringRef &path,
+                                               const juce::String &postData,
+                                               const bool evenWhenStopping) const
     {
-        const juce::URL url("http://" + ip + path);
-
-        juce::StringArray args;
-        args.add("curl");
-        args.add("-s"); // Silent, no stats
-        args.add("-m" + juce::String{Constants::SwitchInspectorRequestTimeoutS});
-        args.add("-k"); // Insecure (no TLS)
-        args.add("-u"); // Specify username and password
-        args.add(username + ":" + password);
-        args.add(url.toString(false));
-        args.add("-H");
-        args.add("Content-Type: application/json");
-        args.add("-d");
-        args.add(postData);
-
-        {
-            // Not after exitSignalSent() has run, or it couldn't end this one.
-            const juce::ScopedLock sl{curlLock};
-            if (threadShouldExit() && !evenWhenStopping) return juce::var{};
-            if (!curl.start(args)) return juce::var{};
-        }
-
-        // Returns early if exitSignalSent() kills curl.
-        const auto response{curl.readAllProcessOutput()};
-        waitForCurl();
-        return juce::JSON::parse(response);
-    }
-
-    void Server::SwitchInspector::waitForCurl()
-    {
-        // isRunning() waits for the process if it has finished; JUCE doesn't
-        // do that by itself. Without it, every request would leave a zombie,
-        // until the user's process limit is reached and nothing can be
-        // started any more. curl has closed its output, so it's about to end
-        // (at the latest after its own timeout).
-        while (true) {
-            {
-                const juce::ScopedLock sl{curlLock};
-                if (!curl.isRunning()) return;
-            }
-            // Not wait(), which returns at once when the thread is stopping.
-            sleep(1);
-        }
+        const auto response{
+            HttpRequest::post({ip, path.text, username, password, postData},
+                              Constants::SwitchInspectorRequestTimeoutS * 1000,
+                              [this, evenWhenStopping] { return threadShouldExit() && !evenWhenStopping; })
+        };
+        return response ? juce::JSON::parse(*response) : juce::var{};
     }
 }
