@@ -48,6 +48,8 @@ namespace ananas
         speakerSetId = packet.speakerSetId;
         volumeProtocol = packet.volumeProtocol;
         volume = packet.volume;
+        identifyProtocol = packet.identifyProtocol;
+        identifyState = packet.identifyState;
     }
 
     juce::ValueTree ModuleInfo::toValueTree() const
@@ -153,9 +155,11 @@ namespace ananas
                 speakerProtocol,
                 speakerSetId,
                 volumeProtocol,
-                volume
+                volume,
+                identifyProtocol,
+                identifyState
             ]{packet};
-            juce::ignoreUnused(speakerProtocol, speakerSetId, volumeProtocol, volume);
+            juce::ignoreUnused(speakerProtocol, speakerSetId, volumeProtocol, volume, identifyProtocol, identifyState);
             client->setProperty(Utils::Identifiers::ClientSerialNumberPropertyID, static_cast<int>(serial));
             client->setProperty(Utils::Identifiers::ClientFirmwareTypeVersionPropertyID,
                                 Utils::FirmwareTypeToString(firmwareType) + " v" + Utils::VersionNumberToString(firmwareVersion));

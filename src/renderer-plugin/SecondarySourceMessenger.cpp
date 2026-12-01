@@ -74,6 +74,17 @@ namespace ananas::WFS
         return sendBundle(moduleIP, bundle);
     }
 
+    bool SecondarySourceMessenger::sendIdentify(const IdentifyMessage &message)
+    {
+        juce::OSCMessage identify{"/identify"};
+        identify.addInt32(message.state);
+        identify.addFloat32(message.levelDb);
+        identify.addFloat32(message.lowpassHz);
+        juce::OSCBundle bundle;
+        bundle.addElement(identify);
+        return sendBundle(message.moduleIp, bundle);
+    }
+
     bool SecondarySourceMessenger::sendBundle(const juce::String &moduleIP, const juce::OSCBundle &bundle)
     {
         disconnect();

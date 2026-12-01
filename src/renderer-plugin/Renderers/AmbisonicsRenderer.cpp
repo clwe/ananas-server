@@ -33,7 +33,6 @@ namespace ananas::Ambisonics
         for (auto &filter: distanceFilters) filter.prepare(sampleRate);
         sourceBuffer.setSize(1, samplesPerBlock);
         bassFilter.prepare(sampleRate, samplesPerBlock, static_cast<int>(NumChannels));
-        testFilter.prepare(sampleRate, samplesPerBlock, static_cast<int>(NumChannels));
     }
 
     juce::Point<float> AmbisonicsRenderer::getListenerMetres() const
@@ -49,11 +48,6 @@ namespace ananas::Ambisonics
     {
         encode(input, stream);
         bassFilter.process(stream);
-    }
-
-    void AmbisonicsRenderer::processTestSignal(juce::AudioBuffer<float> &stream)
-    {
-        testFilter.process(stream);
     }
 
     void AmbisonicsRenderer::encode(const juce::AudioBuffer<float> &input, juce::AudioBuffer<float> &stream)
@@ -122,11 +116,6 @@ namespace ananas::Ambisonics
     {
         sourceArea.store(layout.sourceArea);
         bassFilter.setSettings(layout.bassFilter);
-        // Without highpass and latency.
-        auto testSettings{layout.bassFilter};
-        testSettings.model = WFS::BassFilterModel::linkwitzRiley4;
-        testSettings.highpass = false;
-        testFilter.setSettings(testSettings);
         speakerPositions.clear();
         speakerHeights.clear();
         for (const auto &s: layout.getSpeakers(::ananas::Utils::FirmwareType::ambisonicsModule)) {

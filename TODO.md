@@ -162,13 +162,10 @@ Positions stay on the server; the firmware never stores or hardcodes them.
       export, EBU ADM YAML (needs a small YAML parser), SSR ASDF.
 - [ ] **Speaker identification:** play noise on one module output at a time,
       to find which physical speaker is wired where.
-      Written, not yet tested on hardware: "Noise" column in the Speakers tab.
-      Works without a firmware command: noise on channel 0 of the stream, and
-      gain 0 in `/ss/<j>` for all other outputs (`SpeakerTest`). The noise
-      waits until every module on the stream echoes the set id. Needs
-      speaker protocol 1; refused while connected modules on the same stream
-      can't mute. `/identify <j> <0|1>` stays reserved in the firmware, but
-      isn't needed for this.
+      "Noise" column in the Speakers tab. Pink noise made by the module, after
+      all rendering, at the same level for every speaker (`/identify`,
+      `teensy-audiosync/docs/firmware-handover-identify.md`). Works on
+      hardware.
 - [ ] **Protocol extensions: height, orientation and gain per output.**
       **Agreed** with the firmware side in
       `teensy-audiosync/docs/firmware-handover-speaker-geometry.md`

@@ -6,19 +6,17 @@
 namespace ananas::WFS
 {
     /**
-     * Checking the channel mapping by ear: noise on one speaker at a time.
-     *
-     * Modules decode their streams themselves, so the server can't address a
-     * single output in the audio. Instead, it plays noise on channel 0 of the
-     * stream and mutes every other output with the gain in /ss/<j>. That needs
-     * speaker protocol 1.
+     * Checking the channel mapping by ear: pink noise on one speaker at a
+     * time. The module makes it, after all rendering (teensy-audiosync
+     * docs/firmware-handover-identify.md), so every speaker gets the same
+     * level; the hardware volume sets how loud that is. Meanwhile, the server
+     * sends silence.
      */
     struct SpeakerTestState
     {
         // The speaker being tested, by index in the layout; -1 if none.
         int speaker = -1;
-        // Whether the noise plays; until then, waiting for the modules to
-        // confirm that the other outputs are muted.
+        // Whether its module reports that it plays the noise.
         bool isPlaying = false;
         // Why the last test ended by itself; empty if it didn't.
         juce::String problem;
@@ -27,19 +25,50 @@ namespace ananas::WFS
     // Why this speaker can't be tested, for the user; empty if it can.
     juce::String findSpeakerTestProblem(const Speaker &speaker, const std::vector<ModuleList::Entry> &modules);
 
-    // Whether modules of these types play the same audio stream.
-    bool shareStream(::ananas::Utils::FirmwareType a, ::ananas::Utils::FirmwareType b);
+    // What to tell one module with /identify.
+    struct IdentifyMessage
+    {
+        static constexpr int Normal = -1;
+        static constexpr int Silent = -2;
+
+        juce::String moduleIp;
+        // An output, Normal or Silent.
+        int state = Normal;
+        float levelDb = -20.f;
+        // For subwoofers; 0 for none.
+        float lowpassHz = 0.f;
+    };
 
     /**
-     * Mutes all outputs except the given one; an empty module IP mutes all.
-     *
-     * An output of a WFS module is also placed 1 m from the first source (the
-     * one that carries the noise), on the side where secondary source
-     * selection lets it play, so its level doesn't depend on the source.
+     * Decides what to send to which modules: at once when it changes, every
+     * RefreshIntervalMs during a test (they end it by themselves otherwise),
+     * and afterwards until they report that they're back to normal.
      */
-    void applySpeakerTest(std::map<juce::String, std::vector<OutputGeometry>> &moduleOutputs,
-                          const juce::String &moduleIp, int output,
-                          ::ananas::Utils::FirmwareType type, juce::Point<float> firstSource);
+    class IdentifySender
+    {
+    public:
+        static constexpr juce::uint32 RefreshIntervalMs{1000};
+        static constexpr juce::uint32 ResendIntervalMs{700};
+
+        /**
+         * @param speaker The speaker to play on; nullptr if there's no test.
+         */
+        std::vector<IdentifyMessage> getMessages(const std::vector<ModuleList::Entry> &modules, const Speaker *speaker,
+                                                 const BassManagement &bassManagement, juce::uint32 nowMs);
+
+    private:
+        struct Sent
+        {
+            int state;
+            float lowpassHz;
+            juce::uint32 timeMs;
+        };
+
+        std::map<juce::String, Sent> sent;
+    };
+
+    // Whether the speaker's module reports that it plays on it.
+    bool isIdentifying(const Speaker &speaker, const std::vector<ModuleList::Entry> &modules);
 }
 
 #endif //SPEAKERTEST_H

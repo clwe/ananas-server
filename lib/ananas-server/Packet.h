@@ -96,10 +96,14 @@ namespace ananas
         // step 0.375 dB less, 255 = muted.
         juce::uint8 volumeProtocol{0};
         juce::uint8 volume{0};
+        // Test signal (docs/firmware-handover-identify.md): 1, understands
+        // /identify; and the output it plays on, 254 = all silent, 255 = none.
+        juce::uint8 identifyProtocol{0};
+        juce::uint8 identifyState{0};
     };
 #pragma pack(pop)
 
-    static_assert(sizeof(ClientAnnouncePacket) == 59, "ClientAnnouncePacket must match the client firmware's wire format");
+    static_assert(sizeof(ClientAnnouncePacket) == 61, "ClientAnnouncePacket must match the client firmware's wire format");
 
     // Size of the announcement sent by firmware that predates numSources/numSpeakers.
     constexpr size_t LegacyClientAnnouncePacketSize{offsetof(ClientAnnouncePacket, numSources)};

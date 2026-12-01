@@ -298,8 +298,8 @@ namespace ananas::WFS::UI
     public:
         explicit TestCell(Table &t) : table(t)
         {
-            setTooltip("Plays white noise on this speaker only, and silences everything else. The host's audio "
-                       "has to run. Waits (...) until all modules confirmed that their other outputs are muted.");
+            setTooltip("Plays pink noise on this speaker only, at the same level for every speaker, and silences "
+                       "everything else. The volume sets how loud it is. Waits (...) until the module plays it.");
             onClick = [this]
             {
                 if (row < table.getNumRows() && table.onTestClicked) {

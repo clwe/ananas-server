@@ -2,10 +2,18 @@
 
 namespace ananas::WFS
 {
-    bool shareStream(const ::ananas::Utils::FirmwareType a, const ::ananas::Utils::FirmwareType b)
+    namespace
     {
-        const auto ambisonics = ::ananas::Utils::FirmwareType::ambisonicsModule;
-        return (a == ambisonics) == (b == ambisonics);
+        // As reported in the announcement.
+        constexpr int ReportedSilent = 254;
+        constexpr int ReportedNormal = 255;
+
+        int toReported(const int state)
+        {
+            return state == IdentifyMessage::Normal ? ReportedNormal
+                   : state == IdentifyMessage::Silent ? ReportedSilent
+                   : state;
+        }
     }
 
     juce::String findSpeakerTestProblem(const Speaker &speaker, const std::vector<ModuleList::Entry> &modules)
@@ -20,41 +28,57 @@ namespace ananas::WFS
         if (speaker.output < 0 || speaker.output >= module->info.numSpeakers) {
             return "Module " + speaker.moduleIp + " doesn't have output " + juce::String{speaker.output} + ".";
         }
-
-        // Modules without mute would play the noise on all their outputs.
-        juce::StringArray cannotMute;
-        for (const auto &m: modules) {
-            if (m.isConnected && m.info.speakerProtocol < 1
-                && shareStream(m.info.firmwareType, module->info.firmwareType)) {
-                cannotMute.add(m.ip);
-            }
-        }
-        if (!cannotMute.isEmpty()) {
-            return "These modules play the same stream and can't mute single outputs (their firmware is too old), "
-                   "so they would play the noise too: " + cannotMute.joinIntoString(", ")
-                   + ". Update or disconnect them first.";
+        if (module->info.identifyProtocol < 1) {
+            return "Module " + speaker.moduleIp + " can't play noise: its firmware is too old.";
         }
 
         return {};
     }
 
-    void applySpeakerTest(std::map<juce::String, std::vector<OutputGeometry>> &moduleOutputs,
-                          const juce::String &moduleIp, const int output,
-                          const ::ananas::Utils::FirmwareType type, const juce::Point<float> firstSource)
+    std::vector<IdentifyMessage> IdentifySender::getMessages(const std::vector<ModuleList::Entry> &modules,
+                                                             const Speaker *speaker, const BassManagement &bassManagement,
+                                                             const juce::uint32 nowMs)
     {
-        for (auto &[ip, outputs]: moduleOutputs) {
-            for (size_t j = 0; j < outputs.size(); ++j) {
-                auto &o = outputs[j];
-                o.isUsed = ip == moduleIp && static_cast<int>(j) == output;
+        std::vector<IdentifyMessage> messages;
 
-                if (o.isUsed && type != ::ananas::Utils::FirmwareType::ambisonicsModule) {
-                    // Facing -y, a virtual source (y > 0) has to be behind the
-                    // speaker, and a focused one in front of it. Towards y = 0,
-                    // so it stays within the module's range.
-                    o.position = {firstSource.x, firstSource.y + (firstSource.y > 0.f ? -1.f : 1.f)};
-                    o.facing = Direction{};
-                }
+        for (const auto &module: modules) {
+            if (!module.isConnected || module.info.identifyProtocol < 1) {
+                sent.erase(module.ip);
+                continue;
             }
+
+            IdentifyMessage message;
+            message.moduleIp = module.ip;
+            if (speaker != nullptr) {
+                message.state = speaker->moduleIp == module.ip ? speaker->output : IdentifyMessage::Silent;
+                message.lowpassHz = speaker->role == SpeakerRole::subwoofer ? bassManagement.crossoverHz : 0.f;
+            }
+
+            const auto last = sent.find(module.ip);
+            const auto isReported = module.info.identifyState == toReported(message.state);
+            // Nothing to tell a module that was never in a test.
+            if (last == sent.end() && message.state == IdentifyMessage::Normal && isReported) continue;
+
+            const auto isNew = last == sent.end() || last->second.state != message.state
+                               || !juce::exactlyEqual(last->second.lowpassHz, message.lowpassHz);
+            const auto interval = !isReported ? ResendIntervalMs
+                                  : message.state != IdentifyMessage::Normal ? RefreshIntervalMs
+                                  : std::numeric_limits<juce::uint32>::max();
+            if (!isNew && nowMs - last->second.timeMs < interval) continue;
+
+            sent[module.ip] = {message.state, message.lowpassHz, nowMs};
+            messages.push_back(std::move(message));
         }
+
+        return messages;
+    }
+
+    bool isIdentifying(const Speaker &speaker, const std::vector<ModuleList::Entry> &modules)
+    {
+        return std::any_of(modules.begin(), modules.end(), [&speaker](const ModuleList::Entry &m)
+        {
+            return m.ip == speaker.moduleIp && m.isConnected && m.info.identifyProtocol >= 1
+                   && m.info.identifyState == speaker.output;
+        });
     }
 }

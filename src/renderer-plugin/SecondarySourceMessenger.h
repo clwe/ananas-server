@@ -4,6 +4,7 @@
 #include <juce_graphics/juce_graphics.h>
 #include <juce_osc/juce_osc.h>
 #include "RenderLayout.h"
+#include "SpeakerTest.h"
 
 namespace ananas::WFS
 {
@@ -36,6 +37,9 @@ namespace ananas::WFS
 
         // The hardware volume, in dB (docs/firmware-handover-volume.md).
         bool sendVolume(const juce::String &moduleIP, float dB);
+
+        // The test signal (docs/firmware-handover-identify.md).
+        bool sendIdentify(const IdentifyMessage &message);
 
     private:
         bool sendBundle(const juce::String &moduleIP, const juce::OSCBundle &bundle);

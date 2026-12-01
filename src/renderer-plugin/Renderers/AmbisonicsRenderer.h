@@ -36,9 +36,6 @@ namespace ananas::Ambisonics
 
         void process(const juce::AudioBuffer<float> &input, juce::AudioBuffer<float> &stream) override;
 
-        // Subwoofers on speaker protocol 3 play the sub feed, not W.
-        void processTestSignal(juce::AudioBuffer<float> &stream) override;
-
         void layoutChanged(const WFS::RenderLayout &layout) override;
 
         void modulesChanged() override;
@@ -104,8 +101,6 @@ namespace ananas::Ambisonics
         std::array<DistanceFilter, NumSources> distanceFilters;
         juce::AudioBuffer<float> sourceBuffer;
         BassFilter bassFilter;
-        // Only for the test signal of subs.
-        BassFilter testFilter;
     };
 }
 

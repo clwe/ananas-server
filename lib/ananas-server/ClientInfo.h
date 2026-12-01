@@ -54,6 +54,9 @@ namespace ananas
         // ClientAnnouncePacket). Not saved either.
         int volumeProtocol{0};
         int volume{0};
+        // Likewise for /identify.
+        int identifyProtocol{0};
+        int identifyState{0};
 
     private:
         juce::uint32 lastReceiveTime{0};
