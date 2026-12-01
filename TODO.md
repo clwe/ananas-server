@@ -277,18 +277,33 @@ Positions stay on the server; the firmware never stores or hardcodes them.
       uses the lowest. Measure the decoder's CPU cost per output first. For
       horizontal-only arrays, consider 2-D (circular) Ambisonics: 2N+1
       channels instead of (N+1)².
-- [ ] **Subwoofers (bass management).** Written, not yet tested on hardware.
+- [ ] **Subwoofers (bass management).** Runs on hardware; levels not yet measured.
       A role per speaker (table, layout file, project), and `BassManagement`
       (crossover, highpass for the full-range speakers, sub level, headroom;
       Speakers tab, saved with the project). `RenderLayout::compute` derives
       gain, role and crossover per output; Ambisonics modules on speaker
       protocol 2 get them as nine floats. Subs count for rmax. Contract:
       `teensy-audiosync/docs/firmware-handover-subwoofers.md`.
-      Speaker protocol 3 (server side written, firmware not yet): the server
+      Speaker protocol 3 (server and firmware): the server
       sends the lowpassed W as an extra channel (`BassFilter`), with
       selectable filter models and the highpass on the Ambisonic channels.
       Open: the sub gain (full-range speakers / subs, times the decoder's
       gain of W) is calculated, to be checked by measurement; WFS subs.
+      - As of 2026-12-01 (GRAME studio, one sub, 80 Hz crossover): a sub level
+        of 0 dB sounds OK by ear, not measured. On the peak meters the sub is
+        about on par with the loudest full-range speakers, so headroom isn't
+        the problem; they say nothing about the balance in the room.
+      - [ ] Measure the sensitivity. The speaker test plays the same noise on
+        every output (pink, -20 dBFS RMS, full range), so with a microphone at
+        the listening position and a 1/3-octave analyser (no weighting, slow):
+        average the full-range speakers over 200 Hz to 2 kHz, and the sub over
+        40 to 80 Hz (its own lowpass well above that, or bypassed). Pink
+        noise reads flat in 1/3 octaves, so the difference is the correction
+        for the sub's amplifier or the sub level. Average several microphone
+        positions: room modes move single bands by 10 dB or more.
+      - [ ] Check the sum around the crossover (distance, delay, polarity):
+        play pink noise or a sweep through the renderer and look for a dip at
+        80 Hz; if there is one, compare with the sub's polarity inverted.
 - [ ] **Decoder for irregular layouts.** With arbitrary speaker layouts (see
       "Speaker layouts"), the firmware's sampling decoder may need to be
       replaced or complemented, e.g. by AllRAD.
