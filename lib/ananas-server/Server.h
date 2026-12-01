@@ -8,6 +8,7 @@
 #include "SwitchInfo.h"
 #include "Fifo.h"
 #include "Packet.h"
+#include "PtpTimebase.h"
 
 namespace ananas::Server
 {
@@ -179,9 +180,10 @@ namespace ananas::Server
             virtual void handlePacket() = 0;
 
             /**
-             * Whether to handle only the newest of several queued packets.
+             * Opens a socket that receives a multicast group on the local
+             * interface.
              */
-            virtual bool shouldHandleLatestPacketOnly() const { return false; }
+            bool openMulticastSocket(juce::DatagramSocket &socketToOpen, int port) const;
 
             uint8_t buffer[Constants::ListenerBufferSize]{};
             // Size of the packet currently in buffer.
@@ -193,21 +195,25 @@ namespace ananas::Server
         //======================================================================
 
         /**
-         * A thread to listen out for PTP timestamps.
+         * A thread to listen out for PTP timestamps: Syncs and Follow_Ups (see
+         * PtpTimebase).
          */
         class TimestampListener final : public AnnouncementListenerThread
         {
         public:
             struct Timestamp
             {
-                // PTP time from the latest accepted Follow_Up.
+                // PTP time of the latest accepted Sync.
                 int64_t ptpTimeNs{0};
-                // Local (steady clock) time at which it was received; 0 if
-                // no timestamp has been accepted yet.
+                // Local (steady clock) time at which it arrived; 0 if no
+                // timestamp has been accepted yet.
                 int64_t receiveTimeNs{0};
             };
 
             explicit TimestampListener(const Utils::ListenerThreadSocketParams &p);
+
+            // Works without Syncs if their port can't be opened.
+            bool connect() override;
 
             /**
              * @return true (once) if the PTP time base has changed since the
@@ -222,21 +228,21 @@ namespace ananas::Server
             Timestamp getTimestamp() const noexcept;
 
         protected:
-            void handlePacket() override;
+            void runImpl() override;
 
-            // Follow_Ups are checked against the local time they arrive, so
-            // a stale, queued one would look wrong.
-            bool shouldHandleLatestPacketOnly() const override { return true; }
+            // A packet from the general port.
+            void handlePacket() override;
 
         private:
             JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TimestampListener);
 
-            void accept(int64_t ptpTimeNs, int64_t receiveTimeNs, bool isNewTimebase);
+            void publish(bool isNewTimebase);
+
+            // For Syncs.
+            juce::DatagramSocket eventSocket;
 
             // Listener thread only.
-            Timestamp current{};
-            Timestamp candidate{};
-            int candidateCount{0};
+            PtpTimebase timebase;
 
             // Published to other threads; the sequence number (odd while
             // writing) lets readers get a consistent pair without locking.

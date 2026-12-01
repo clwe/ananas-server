@@ -21,6 +21,7 @@ target_sources(ananas_tests
         ModuleListTests.cpp
         SwitchListTests.cpp
         HttpRequestTests.cpp
+        PtpTimebaseTests.cpp
         ValueTreeUtilsTests.cpp
         AmbisonicEncoderTests.cpp
         AmbisonicsRendererTests.cpp

@@ -6,6 +6,7 @@ add_library(ananas_server
         AuthorityInfo.cpp
         SwitchInfo.cpp
         HttpRequest.cpp
+        PtpTimebase.cpp
 )
 
 set_target_properties(ananas_server PROPERTIES

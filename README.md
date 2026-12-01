@@ -24,17 +24,17 @@ differences in setup; see [macOS](#macos) below.
   `sudo apt-get install libcurl-dev` (or `libcurlpp-dev`))
 
 Additionally, on Linux, in order for Ananas to read timestamps from PTP
-follow-up packets (on port 320) it may be necessary to change what `sysctl` deems an 
+sync and follow-up packets (on ports 319 and 320) it may be necessary to change what `sysctl` deems an 
 "unprivileged" port.
 
 ```shell
 sysctl net.ipv4.ip_unprivileged_port_start
 ```
-If running that command returns a higher number than 320, add the following line
+If running that command returns a higher number than 319, add the following line
 to a file in `/etc/system.d/` or `/etc/systemd/`
 
 ```shell
-net.ipv4.ip_unprivileged_port_start=0 # or some number lower than 320
+net.ipv4.ip_unprivileged_port_start=0 # or some number not higher than 319
 ```
 
 ## Clone
@@ -86,7 +86,7 @@ Setup on macOS differs from the above as follows.
 
 - **Skip the `sysctl` step.** macOS lets unprivileged processes bind to ports
   below 1024 as long as they bind to all interfaces, which is what Ananas does
-  for PTP port 320.
+  for PTP ports 319 and 320.
 - **Leave the Router field empty.** Configure the ethernet adapter manually
   (System Settings → Network → _adapter_ → Details → TCP/IP) with address
   `192.168.10.10` and subnet mask `255.255.0.0`, but leave _Router_ blank.

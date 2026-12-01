@@ -60,7 +60,13 @@ namespace ananas::Server
 
         constexpr static size_t ListenerBufferSize{1500};
 
+        constexpr static int PTPSyncMessageType{0x00};
         constexpr static int PTPFollowUpMessageType{0x08};
+
+        /**
+         * Every PTP message starts with a header of this size.
+         */
+        constexpr static int PTPHeaderSize{34};
 
         /**
          * A Follow_Up message is 44 bytes; preciseOriginTimestamp occupies
@@ -75,14 +81,33 @@ namespace ananas::Server
         constexpr static int64_t PTPMaxSeconds{int64_t{1} << 32};
 
         /**
-         * How far a Follow_Up timestamp may differ from the time predicted by
-         * the previous one (plus the time elapsed locally) and still be
-         * accepted.
+         * A PTP message that differs from the expected time by more than this
+         * is an outlier (e.g. handled late), unless the following ones agree
+         * with it. Well above the normal jitter (up to about 1 ms if
+         * Follow_Ups have to be used), and well below the tolerance of packet
+         * timestamps.
+         */
+        constexpr static int64_t PTPOutlierThresholdNs{2'000'000};
+
+        /**
+         * Number of consecutive messages that have to be late by the same
+         * amount before they're believed.
+         */
+        constexpr static int PTPLateCount{10};
+
+        /**
+         * Without a Sync for this long, the arrival of Follow_Ups is used.
+         */
+        constexpr static int64_t PTPSyncTimeoutNs{3'000'000'000};
+
+        /**
+         * Beyond this, a different time means that the master's time has
+         * changed, and that packets have to be re-stamped.
          */
         constexpr static int64_t PTPTimestampToleranceNs{50'000'000};
 
         /**
-         * Number of consecutive, mutually consistent Follow_Up timestamps
+         * Number of consecutive, mutually consistent timestamps
          * required to accept a new PTP time base, e.g. after the grandmaster
          * rebooted.
          */
@@ -155,6 +180,9 @@ namespace ananas::Server
             49164,
             49164
         };
+
+        // PTP Syncs, in addition to the Follow_Ups below.
+        constexpr static int PTPEventPort{319};
 
         inline static const Utils::ListenerThreadSocketParams TimestampListenerSocketParams{
             "Ananas Timestamp Listener",

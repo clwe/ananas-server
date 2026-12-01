@@ -1,4 +1,5 @@
 #include <arpa/inet.h>
+#include <poll.h>
 #include "Server.h"
 #include <AnanasUtils.h>
 #include <AuthorityInfo.h>
@@ -114,7 +115,7 @@ namespace ananas::Server
         const auto resumedAfterGap{timeSinceLastBlockNs > gapThresholdNs};
         const auto restarted{resyncOnNextBlock.exchange(false)};
 
-        // Estimate the current PTP time from the latest Follow_Up and the time
+        // Estimate the current PTP time from the latest Sync and the time
         // elapsed since it arrived.
         const auto ts{timestampListener->getTimestamp()};
         blockHasPtpTime = ts.receiveTimeNs > 0;
@@ -388,46 +389,50 @@ namespace ananas::Server
 
     bool Server::AnnouncementListenerThread::connect()
     {
-        if (-1 == socket.getBoundPort()) {
-            // JUCE doesn't handle multicast in a manner that's compatible with
-            // reading multicast packets on a specific interface...
-
-            // ...(it's probably not necessary to allow port-reuse, but what the
-            // hell)...
-            if (!socket.setEnablePortReuse(true)) {
-                std::cerr << getThreadName() << " failed to set socket port reuse: " << strerror(errno) << std::endl;
-                sendChangeMessage();
-                return false;
-            }
-
-            // ...bind the relevant port to ALL interfaces (INADDR_ANY) by not
-            // specifying a local interface here...
-            if (!socket.bindToPort(localPort)) {
-                std::cerr << getThreadName() << " failed to bind socket to port: " << strerror(errno) << std::endl;
-                sendChangeMessage();
-                return false;
-            }
-
-            // ...then join the appropriate multicast group on the relevant
-            // interface (i.e. a manually-configured ethernet connection).
-            ip_mreq mreq{};
-            mreq.imr_multiaddr.s_addr = inet_addr(ip.toRawUTF8());
-            mreq.imr_interface.s_addr = inet_addr(Utils::Strings::LocalInterfaceIP.text);
-
-            if (setsockopt(
-                    socket.getRawSocketHandle(),
-                    IPPROTO_IP,
-                    IP_ADD_MEMBERSHIP,
-                    &mreq, sizeof (mreq)) < 0) {
-                std::cerr << getThreadName() << " failed to add multicast membership: " << strerror(errno) << std::endl;
-                sendChangeMessage();
-                return false;
-            }
-
-            socket.setMulticastLoopbackEnabled(false);
+        if (-1 == socket.getBoundPort() && !openMulticastSocket(socket, localPort)) {
+            sendChangeMessage();
+            return false;
         }
 
         sendChangeMessage();
+        return true;
+    }
+
+    bool Server::AnnouncementListenerThread::openMulticastSocket(juce::DatagramSocket &socketToOpen, const int port) const
+    {
+        // JUCE doesn't handle multicast in a manner that's compatible with
+        // reading multicast packets on a specific interface...
+
+        // ...(it's probably not necessary to allow port-reuse, but what the
+        // hell)...
+        if (!socketToOpen.setEnablePortReuse(true)) {
+            std::cerr << getThreadName() << " failed to set socket port reuse: " << strerror(errno) << std::endl;
+            return false;
+        }
+
+        // ...bind the relevant port to ALL interfaces (INADDR_ANY) by not
+        // specifying a local interface here...
+        if (!socketToOpen.bindToPort(port)) {
+            std::cerr << getThreadName() << " failed to bind socket to port " << port << ": " << strerror(errno) << std::endl;
+            return false;
+        }
+
+        // ...then join the appropriate multicast group on the relevant
+        // interface (i.e. a manually-configured ethernet connection).
+        ip_mreq mreq{};
+        mreq.imr_multiaddr.s_addr = inet_addr(ip.toRawUTF8());
+        mreq.imr_interface.s_addr = inet_addr(Utils::Strings::LocalInterfaceIP.text);
+
+        if (setsockopt(
+                socketToOpen.getRawSocketHandle(),
+                IPPROTO_IP,
+                IP_ADD_MEMBERSHIP,
+                &mreq, sizeof (mreq)) < 0) {
+            std::cerr << getThreadName() << " failed to add multicast membership: " << strerror(errno) << std::endl;
+            return false;
+        }
+
+        socketToOpen.setMulticastLoopbackEnabled(false);
         return true;
     }
 
@@ -440,14 +445,6 @@ namespace ananas::Server
                 if (threadShouldExit()) break;
 
                 auto bytesRead{socket.read(buffer, Constants::ListenerBufferSize, false, senderIP, senderPort)};
-
-                // If packets have queued up (e.g. the thread was held up),
-                // optionally skip to the newest one.
-                while (bytesRead > 0 && shouldHandleLatestPacketOnly() && socket.waitUntilReady(true, 0)) {
-                    const auto nextBytesRead{socket.read(buffer, Constants::ListenerBufferSize, false, senderIP, senderPort)};
-                    if (nextBytesRead <= 0) break;
-                    bytesRead = nextBytesRead;
-                }
 
                 if (bytesRead > 0) {
                     numBytesRead = bytesRead;
@@ -490,16 +487,51 @@ namespace ananas::Server
         return ts;
     }
 
-    void Server::TimestampListener::accept(const int64_t ptpTimeNs, const int64_t receiveTimeNs, const bool isNewTimebase)
+    bool Server::TimestampListener::connect()
     {
-        current = {ptpTimeNs, receiveTimeNs};
-        candidateCount = 0;
+        if (-1 == eventSocket.getBoundPort() && !openMulticastSocket(eventSocket, Sockets::PTPEventPort)) {
+            std::cerr << getThreadName() << ": no PTP Sync messages; using the arrival of Follow_Ups." << std::endl;
+        }
 
+        return AnnouncementListenerThread::connect();
+    }
+
+    void Server::TimestampListener::runImpl()
+    {
+        std::cout << getThreadName() << " listening..." << std::endl << std::flush;
+
+        // A negative descriptor (no event socket) is ignored by poll().
+        const auto eventFd{eventSocket.getBoundPort() == -1 ? -1 : eventSocket.getRawSocketHandle()};
+        pollfd fds[]{{eventFd, POLLIN, 0}, {socket.getRawSocketHandle(), POLLIN, 0}};
+
+        while (!threadShouldExit()) {
+            if (::poll(fds, 2, timeoutMs) <= 0 || threadShouldExit()) continue;
+
+            // Syncs first: if both are waiting, the Follow_Up needs its Sync.
+            while (eventFd >= 0 && eventSocket.waitUntilReady(true, 0) == 1) {
+                const auto size{eventSocket.read(buffer, Constants::ListenerBufferSize, false, senderIP, senderPort)};
+                if (size <= 0) break;
+                timebase.handleEvent(buffer, size, getSteadyTimeNs());
+            }
+
+            while (socket.waitUntilReady(true, 0) == 1) {
+                numBytesRead = socket.read(buffer, Constants::ListenerBufferSize, false, senderIP, senderPort);
+                if (numBytesRead <= 0) break;
+                handlePacket();
+            }
+        }
+
+        std::cout << getThreadName() << " stopping." << std::endl;
+    }
+
+    void Server::TimestampListener::publish(const bool isNewTimebase)
+    {
+        const auto &current{timebase.get()};
         const auto seq{sequence.load(std::memory_order_relaxed)};
         sequence.store(seq + 1, std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_release);
-        publishedPtpTimeNs.store(ptpTimeNs, std::memory_order_relaxed);
-        publishedReceiveTimeNs.store(receiveTimeNs, std::memory_order_relaxed);
+        publishedPtpTimeNs.store(current.ptpTimeNs, std::memory_order_relaxed);
+        publishedReceiveTimeNs.store(current.localTimeNs, std::memory_order_relaxed);
         sequence.store(seq + 2, std::memory_order_release);
 
         if (isNewTimebase) {
@@ -509,69 +541,39 @@ namespace ananas::Server
 
     void Server::TimestampListener::handlePacket()
     {
-        // Check for Follow_Up message (0x08)
-        if (numBytesRead < Constants::PTPFollowUpMinSize ||
-            (buffer[0] & 0x0f) != Constants::PTPFollowUpMessageType) {
-            return;
-        }
+        using Type = PtpTimebase::Result::Type;
 
-        const auto receiveTimeNs{getSteadyTimeNs()};
-        int64_t seconds{0}, nanoseconds{0};
+        const auto hadTimebase{timebase.get().localTimeNs != 0};
+        const auto result{timebase.handleGeneral(buffer, numBytesRead, getSteadyTimeNs())};
+        const auto errorMs{static_cast<double>(result.errorNs) / 1e6};
 
-        // Extract seconds (6 bytes)
-        for (int i = 0; i < 6; i++) {
-            seconds = seconds << 8 | buffer[34 + i];
-        }
+        switch (result.type) {
+            case Type::nothing:
+                break;
 
-        // Extract nanoseconds (4 bytes)
-        for (int i = 0; i < 4; i++) {
-            nanoseconds = nanoseconds << 8 | buffer[40 + i];
-        }
+            case Type::accepted:
+                if (std::abs(result.errorNs) > Constants::PTPOutlierThresholdNs) {
+                    std::cout << "PTP time corrected by " << errorMs << " ms." << std::endl;
+                }
+                publish(false);
+                break;
 
-        if (seconds >= Constants::PTPMaxSeconds || nanoseconds >= Constants::NSPS) {
-            std::cerr << "Ignoring PTP Follow_Up from " << senderIP << ": invalid timestamp " <<
-                    seconds << " s, " << nanoseconds << " ns." << std::endl;
-            return;
-        }
+            case Type::newTimebase:
+                if (hadTimebase) {
+                    std::cout << "PTP time from " << senderIP << " changed by " << errorMs / 1e3 <<
+                            " s; accepting the new time base." << std::endl;
+                }
+                publish(true);
+                break;
 
-        const auto ptpTimeNs{seconds * Constants::NSPS + nanoseconds};
-
-        // A Follow_Up should agree with the previous one plus the time that has
-        // elapsed locally since it arrived.
-        const auto predict{
-            [receiveTimeNs](const Timestamp &from) { return from.ptpTimeNs + (receiveTimeNs - from.receiveTimeNs); }
-        };
-        const auto hasTimebase{current.receiveTimeNs != 0};
-        const auto errorNs{hasTimebase ? ptpTimeNs - predict(current) : 0};
-
-        if (hasTimebase && std::abs(errorNs) <= Constants::PTPTimestampToleranceNs) {
-            accept(ptpTimeNs, receiveTimeNs, false);
-            return;
-        }
-
-        // Either a bad timestamp (e.g. a switch relaying garbage, or one that
-        // sat in the socket while this thread was held up), or the master's
-        // time has genuinely changed. Accept a (new) time base once enough
-        // consecutive timestamps agree with one another; two for the first.
-        if (candidateCount > 0 && std::abs(ptpTimeNs - predict(candidate)) <= Constants::PTPTimestampToleranceNs) {
-            ++candidateCount;
-        } else {
-            candidateCount = 1;
-        }
-        candidate = {ptpTimeNs, receiveTimeNs};
-
-        if (candidateCount >= (hasTimebase ? Constants::PTPNewTimebaseCount : 2)) {
-            if (hasTimebase) {
-                std::cout << "PTP time from " << senderIP << " changed by " << static_cast<double>(errorNs) / Constants::NSPS <<
-                        " s; accepting the new time base." << std::endl;
-            }
-            accept(ptpTimeNs, receiveTimeNs, true);
-            return;
-        }
-
-        if (hasTimebase) {
-            std::cerr << "Ignoring PTP Follow_Up from " << senderIP << ": " << static_cast<double>(errorNs) / Constants::NSPS <<
-                    " s away from the expected time." << std::endl;
+            case Type::ignored:
+                if (result.reason != nullptr) {
+                    std::cerr << "Ignoring PTP Follow_Up from " << senderIP << ": " << result.reason << "." << std::endl;
+                } else {
+                    std::cerr << "Ignoring a PTP time from " << senderIP << ", " << std::abs(errorMs) << " ms too "
+                            << (result.errorNs < 0 ? "late" : "early") << "." << std::endl;
+                }
+                break;
         }
     }
 
