@@ -15,8 +15,11 @@ namespace ananas::WFS
           state(apvts)
     {
         for (uint n{0}; n < Constants::NumSources; ++n) {
-            state.addParameterListener(Params::getVirtualSourcePositionParamID(n, SourcePositionAxis::X), this);
-            state.addParameterListener(Params::getVirtualSourcePositionParamID(n, SourcePositionAxis::Y), this);
+            for (const auto axis: {SourcePositionAxis::X, SourcePositionAxis::Y}) {
+                const auto id{Params::getVirtualSourcePositionParamID(n, axis)};
+                positions.add(id);
+                state.addParameterListener(id, this);
+            }
         }
         // Limit the rate of source position updates and their corresponding OSC
         // sends, to thirty per second.
@@ -25,6 +28,7 @@ namespace ananas::WFS
 
     VirtualSourceMessenger::~VirtualSourceMessenger()
     {
+        stopTimer();
         for (uint n{0}; n < Constants::NumSources; ++n) {
             state.removeParameterListener(Params::getVirtualSourcePositionParamID(n, SourcePositionAxis::X), this);
             state.removeParameterListener(Params::getVirtualSourcePositionParamID(n, SourcePositionAxis::Y), this);
@@ -33,7 +37,10 @@ namespace ananas::WFS
 
     bool VirtualSourceMessenger::connect()
     {
-        if (!socket.bindToPort(localPort, ananas::Utils::Strings::LocalInterfaceIP)) {
+        // The thread is started again whenever the host prepares to play.
+        if (connected) return true;
+
+        if (socket.getBoundPort() < 0 && !socket.bindToPort(localPort, ananas::Utils::Strings::LocalInterfaceIP)) {
             std::cerr << "WFS Messenger failed to bind to port: " << std::strerror(errno) << std::endl;
             return false;
         }
@@ -53,8 +60,6 @@ namespace ananas::WFS
             for (int i = 0; i < 50 && !threadShouldExit(); ++i)
                 sleep(100);
         }
-
-        runImpl();
     }
 
     void VirtualSourceMessenger::parameterChanged(const juce::String &parameterID, float newValue)
@@ -69,8 +74,7 @@ namespace ananas::WFS
 
         // Indicate that a parameter change message should be sent at the next
         // timer callback.
-        slots[parameterID].value.store(newValue);
-        slots[parameterID].changed.store(true);
+        positions.set(parameterID, newValue);
     }
 
     void VirtualSourceMessenger::setSourceArea(const SourceArea &area)
@@ -82,27 +86,20 @@ namespace ananas::WFS
     {
         if (!connected) { return; }
 
-        // Send all changed parameters.
-        for (auto &[id, slot]: slots) {
-            if (slot.changed.load()) {
-                juce::OSCBundle bundle;
-                DBG("Sending OSC: " << id << " " << slot.value.load());
-                bundle.addElement(juce::OSCMessage{id, slot.value.load()});
-                send(bundle);
-                slot.changed.store(false);
-                // Send one parameter update per timer callback.
-                // NB. could be an issue if many parameters are changing
-                // simultaneously, e.g. due to automation
-                return;
-            }
-        }
-    }
+        // Send all changed parameters, several per packet.
+        const auto changed{positions.takeChanged()};
+        for (size_t first{0}; first < changed.size(); first += MaxMessagesPerBundle) {
+            const auto last{std::min(first + MaxMessagesPerBundle, changed.size())};
 
-    void VirtualSourceMessenger::runImpl() const
-    {
-        while (!threadShouldExit()) {
-            // for (int i = 0; i < 10 && !threadShouldExit(); ++i)
-            // wait(100);
+            juce::OSCBundle bundle;
+            for (auto i{first}; i < last; ++i) {
+                bundle.addElement(juce::OSCMessage{changed[i].first, changed[i].second});
+            }
+
+            if (!send(bundle)) {
+                // Try again at the next tick.
+                for (auto i{first}; i < last; ++i) positions.markChanged(changed[i].first);
+            }
         }
     }
 } // ananas::WFS

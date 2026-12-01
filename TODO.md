@@ -2,10 +2,11 @@
 
 ## Control messages (source positions etc.)
 
-- [ ] **Send all changed values per tick.** `VirtualSourceMessenger::timerCallback`
-      sends only the first changed parameter per 30 Hz tick, so moving all 8
-      sources (16 values) takes up to about 0.5 s and arrives staggered. Send
-      every changed value in one bundle per tick. Server only.
+- [x] **Send all changed values per tick.** `VirtualSourceMessenger` sent only
+      one changed value per 30 Hz tick, always the first in the same order,
+      so a source that kept moving held back the others. Now every changed
+      value, in one bundle per tick (`ChangedValues`). Its thread also ran an
+      empty loop, which kept one core busy. Not yet tested with WFS modules.
 - [ ] **Timestamp control messages with PTP time.** Bundles currently carry the
       OSC time tag "immediately", and modules apply values on arrival, so
       position changes take effect about one presentation offset (~14 ms)

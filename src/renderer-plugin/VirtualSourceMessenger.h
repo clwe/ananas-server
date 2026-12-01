@@ -6,9 +6,14 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_osc/juce_osc.h>
 #include "SourceArea.h"
+#include "ChangedValues.h"
 
 namespace ananas::WFS
 {
+    /**
+     * Sends source positions to the WFS modules (/vs): all that changed, 30
+     * times a second. The thread only connects the socket.
+     */
     class VirtualSourceMessenger final : public juce::Thread,
                                public juce::OSCSender,
                                public juce::AudioProcessorValueTreeState::Listener,
@@ -34,19 +39,15 @@ namespace ananas::WFS
         void timerCallback() override;
 
     private:
-        struct ParamSlot
-        {
-            std::atomic<float> value{0.0f};
-            std::atomic<bool> changed{false};
-        };
-
-        void runImpl() const;
+        // Keeps a bundle well within the modules' receive buffer (one MTU),
+        // however many sources there are.
+        static constexpr size_t MaxMessagesPerBundle{32};
 
         juce::DatagramSocket socket;
         juce::String ip;
         juce::uint16 localPort, remotePort;
-        bool connected{false};
-        std::unordered_map<juce::String, ParamSlot> slots;
+        std::atomic<bool> connected{false};
+        ChangedValues positions;
         AtomicSourceArea sourceArea;
         juce::AudioProcessorValueTreeState& state;
 
