@@ -26,7 +26,8 @@ namespace ananas::WFS
         // Linear; only applies while the output is used.
         float gain = 1.f;
         SpeakerRole role = SpeakerRole::fullRange;
-        // Lowpass for a subwoofer, highpass for a full-range speaker; 0: none.
+        // Filtered by the module (protocol 2): lowpass for a subwoofer,
+        // highpass for a full-range speaker; 0: none.
         float crossoverHz = 0.f;
     };
 
@@ -56,6 +57,10 @@ namespace ananas::WFS
     // on speaker protocol 2).
     bool supportsSubwoofers(const ModuleInfo &info);
 
+    // Whether the module plays the server's sub feed rather than filtering W
+    // itself (Ambisonics modules on speaker protocol 3).
+    bool usesSubFeed(const ModuleInfo &info);
+
     /**
      * What the renderers and modules need, derived from a SpeakerLayout and the module
      * list: each module's speaker positions, and the sources all WFS modules can
@@ -72,6 +77,8 @@ namespace ananas::WFS
         // all renderers. Not derived from the speakers: compute() leaves the
         // default.
         SourceArea sourceArea;
+        // The sub feed and the filters the server applies.
+        BassFilterSettings bassFilter;
         // Sources rendered by every assigned WFS module.
         int numRenderedSources{0};
         // Assigned WFS modules that render fewer sources than the plugin provides.

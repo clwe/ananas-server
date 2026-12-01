@@ -5,6 +5,7 @@
 #include "Renderer.h"
 #include "AmbisonicsControlMessenger.h"
 #include "DistanceFilter.h"
+#include "BassFilter.h"
 #include "../WFSUtils.h"
 
 namespace ananas::Ambisonics
@@ -34,6 +35,9 @@ namespace ananas::Ambisonics
         void prepare(double sampleRate, int samplesPerBlock) override;
 
         void process(const juce::AudioBuffer<float> &input, juce::AudioBuffer<float> &stream) override;
+
+        // Subwoofers on speaker protocol 3 play the sub feed, not W.
+        void processTestSignal(juce::AudioBuffer<float> &stream) override;
 
         void layoutChanged(const WFS::RenderLayout &layout) override;
 
@@ -69,6 +73,7 @@ namespace ananas::Ambisonics
 
     private:
         static constexpr size_t NumChannels{WFS::Constants::NumAmbisonicChannels};
+        static constexpr int NumStreamChannels{static_cast<int>(WFS::Constants::NumAmbisonicsStreamChannels)};
         static constexpr size_t NumSources{WFS::Constants::NumSources};
 
         // Sends control messages that changed (or all, after module
@@ -76,6 +81,9 @@ namespace ananas::Ambisonics
         void timerCallback() override;
 
         static constexpr int ControlMessageRateHz{30};
+
+        // The Ambisonic channels, encoded or passed through.
+        void encode(const juce::AudioBuffer<float> &input, juce::AudioBuffer<float> &stream);
 
         [[nodiscard]] juce::Point<float> getListenerMetres() const;
 
@@ -95,6 +103,9 @@ namespace ananas::Ambisonics
         // signal after its filter.
         std::array<DistanceFilter, NumSources> distanceFilters;
         juce::AudioBuffer<float> sourceBuffer;
+        BassFilter bassFilter;
+        // Only for the test signal of subs.
+        BassFilter testFilter;
     };
 }
 

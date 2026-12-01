@@ -286,6 +286,9 @@ Positions stay on the server; the firmware never stores or hardcodes them.
       gain, role and crossover per output; Ambisonics modules on speaker
       protocol 2 get them as nine floats. Subs count for rmax. Contract:
       `teensy-audiosync/docs/firmware-handover-subwoofers.md`.
+      Speaker protocol 3 (server side written, firmware not yet): the server
+      sends the lowpassed W as an extra channel (`BassFilter`), with
+      selectable filter models and the highpass on the Ambisonic channels.
       Open: the sub gain (full-range speakers / subs) is a rough guide,
       to be checked by measurement; WFS subs.
 - [ ] **Decoder for irregular layouts.** With arbitrary speaker layouts (see

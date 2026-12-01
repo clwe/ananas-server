@@ -138,6 +138,22 @@ namespace ananas::WFS
             }
         }
 
+        const auto hasSub = std::any_of(speakers.begin(), speakers.end(),
+                                        [](const Speaker &s) { return s.role == SpeakerRole::subwoofer; });
+        const auto countConnected = [&modules](const bool withSubFeed)
+        {
+            return std::count_if(modules.begin(), modules.end(), [withSubFeed](const ModuleList::Entry &m)
+            {
+                return m.isConnected && m.info.firmwareType == ::ananas::Utils::FirmwareType::ambisonicsModule
+                       && usesSubFeed(m.info) == withSubFeed;
+            });
+        };
+        if (hasSub && countConnected(true) > 0 && countConnected(false) > 0) {
+            problems.push_back({Type::mixedSubwooferProtocols, Severity::warning, -1, {},
+                                "Some Ambisonics modules have older firmware, so full-range speakers on the newer "
+                                "ones get no highpass."});
+        }
+
         // By speaker (module-level problems last), then in the order found.
         std::stable_sort(problems.begin(), problems.end(), [](const LayoutProblem &a, const LayoutProblem &b)
         {

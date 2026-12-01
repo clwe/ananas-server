@@ -478,6 +478,19 @@ namespace ananas::WFS::UI
         setUpBassField(masterLevelLabel, masterLevelField, "Headroom (dB)",
                        "With subwoofers: attenuates all Ambisonics speakers, full-range and subwoofers alike (0 or "
                        "negative), so the subwoofers' gain doesn't make them clip.");
+        filterModelLabel.setText("Sub filter", juce::dontSendNotification);
+        filterModelLabel.setJustificationType(juce::Justification::centredRight);
+        addAndMakeVisible(filterModelLabel);
+        // Item ID = model + 1.
+        filterModelSelector.addItem("Linkwitz-Riley 24 dB/oct", static_cast<int>(BassFilterModel::linkwitzRiley4) + 1);
+        filterModelSelector.addItem("Linkwitz-Riley 12 dB/oct", static_cast<int>(BassFilterModel::linkwitzRiley2) + 1);
+        filterModelSelector.addItem("Linear phase (adds latency)", static_cast<int>(BassFilterModel::linearPhase) + 1);
+        filterModelSelector.setTooltip("For modules on speaker protocol 3; older ones always use Linkwitz-Riley "
+                                       "24 dB/oct. Linear phase delays everything (7 ms at 100 Hz, 14 ms at 50 Hz) and "
+                                       "works without the highpass.");
+        filterModelSelector.onChange = [this] { applyBassManagementFields(); };
+        addAndMakeVisible(filterModelSelector);
+
         highpassMainsButton.setButtonText("Highpass full-range");
         highpassMainsButton.setTooltip("Without it, full-range speakers and subwoofers partly cancel around the "
                                        "crossover.");
@@ -556,6 +569,9 @@ namespace ananas::WFS::UI
         // the right.
         auto right = bounds.removeFromRight(juce::roundToInt(static_cast<float>(bounds.getWidth()) * .42f));
         auto levels = right.removeFromBottom(30);
+        auto filter = right.removeFromBottom(30);
+        filterModelLabel.setBounds(filter.removeFromLeft(120));
+        filterModelSelector.setBounds(filter.removeFromLeft(220).reduced(2));
         auto crossover = right.removeFromBottom(30);
         crossoverLabel.setBounds(crossover.removeFromLeft(120));
         crossoverField.setBounds(crossover.removeFromLeft(55).reduced(2));
@@ -599,6 +615,7 @@ namespace ananas::WFS::UI
         settings.crossoverHz = read(crossoverField, settings.crossoverHz);
         settings.subLevelDb = read(subLevelField, settings.subLevelDb);
         settings.masterLevelDb = read(masterLevelField, settings.masterLevelDb);
+        settings.filterModel = static_cast<BassFilterModel>(filterModelSelector.getSelectedId() - 1);
         settings.highpassMains = highpassMainsButton.getToggleState();
         bassManagementSetup.set(settings);
         // Show what was applied, also if nothing changed.
@@ -748,6 +765,9 @@ namespace ananas::WFS::UI
         showNumber(crossoverField, bassManagementNode[Identifiers::BassCrossoverPropertyID]);
         showNumber(subLevelField, bassManagementNode[Identifiers::BassSubLevelPropertyID]);
         showNumber(masterLevelField, bassManagementNode[Identifiers::BassMasterLevelPropertyID]);
+        filterModelSelector.setSelectedId(
+            static_cast<int>(bassFilterModelFromString(bassManagementNode[Identifiers::BassFilterModelPropertyID].toString())) + 1,
+            juce::dontSendNotification);
         highpassMainsButton.setToggleState(bassManagementNode[Identifiers::BassHighpassMainsPropertyID],
                                            juce::dontSendNotification);
 

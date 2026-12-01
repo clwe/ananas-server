@@ -44,6 +44,10 @@ namespace ananas::WFS
             // A subwoofer on a module that plays it as a full-range speaker:
             // only Ambisonics modules on speaker protocol 2 know subwoofers.
             subwooferNotSupported,
+            // A layout with subwoofers on both modules that get their sub feed
+            // from the server (speaker protocol 3) and older ones: the server
+            // can't apply the highpass. Not tied to one speaker.
+            mixedSubwooferProtocols,
             // A module that drives speakers has an output no speaker uses. On
             // speaker protocol 1 the server mutes it (info); on older firmware
             // it still plays, at the origin (warning). Not tied to one speaker.

@@ -11,6 +11,10 @@ namespace ananas::WFS
         constexpr float MaxCrossoverHz = 500.f;
         constexpr float MaxOutputGain = 16.f;
 
+        // Linear phase: half the length of the FIR, times the crossover (7 ms at
+        // 100 Hz).
+        constexpr double LinearPhasePeriods = .7;
+
         constexpr float MinLevelDb = -40.f;
         constexpr float MaxSubLevelDb = 12.f;
 
@@ -18,6 +22,35 @@ namespace ananas::WFS
         {
             return std::isfinite(value) ? juce::jlimit(min, max, value) : fallback;
         }
+    }
+
+    juce::String toString(const BassFilterModel model)
+    {
+        switch (model) {
+            case BassFilterModel::linearPhase: return "linearPhase";
+            case BassFilterModel::linkwitzRiley2: return "linkwitzRiley2";
+            case BassFilterModel::linkwitzRiley4: break;
+        }
+        return "linkwitzRiley4";
+    }
+
+    BassFilterModel bassFilterModelFromString(const juce::String &s)
+    {
+        for (const auto model: {BassFilterModel::linearPhase, BassFilterModel::linkwitzRiley2}) {
+            if (toString(model) == s) return model;
+        }
+        return BassFilterModel::linkwitzRiley4;
+    }
+
+    double BassFilterSettings::getLatencySeconds() const
+    {
+        return isActive && model == BassFilterModel::linearPhase ? LinearPhasePeriods / crossoverHz : 0.;
+    }
+
+    bool operator==(const BassFilterSettings &a, const BassFilterSettings &b)
+    {
+        return a.isActive == b.isActive && a.model == b.model
+               && juce::exactlyEqual(a.crossoverHz, b.crossoverHz) && a.highpass == b.highpass;
     }
 
     float BassManagement::getSubGain(const int numMains, const int numSubs) const
@@ -36,7 +69,8 @@ namespace ananas::WFS
     bool operator==(const BassManagement &a, const BassManagement &b)
     {
         return juce::exactlyEqual(a.crossoverHz, b.crossoverHz) && a.highpassMains == b.highpassMains
-               && juce::exactlyEqual(a.subLevelDb, b.subLevelDb) && juce::exactlyEqual(a.masterLevelDb, b.masterLevelDb);
+               && juce::exactlyEqual(a.subLevelDb, b.subLevelDb) && juce::exactlyEqual(a.masterLevelDb, b.masterLevelDb)
+               && a.filterModel == b.filterModel;
     }
 
     bool operator!=(const BassManagement &a, const BassManagement &b)
@@ -68,6 +102,7 @@ namespace ananas::WFS
         tree.setProperty(Identifiers::BassHighpassMainsPropertyID, settings.highpassMains, nullptr);
         tree.setProperty(Identifiers::BassSubLevelPropertyID, settings.subLevelDb, nullptr);
         tree.setProperty(Identifiers::BassMasterLevelPropertyID, settings.masterLevelDb, nullptr);
+        tree.setProperty(Identifiers::BassFilterModelPropertyID, toString(settings.filterModel), nullptr);
         return tree;
     }
 
@@ -80,6 +115,7 @@ namespace ananas::WFS
         s.highpassMains = tree.getProperty(Identifiers::BassHighpassMainsPropertyID, s.highpassMains);
         s.subLevelDb = tree.getProperty(Identifiers::BassSubLevelPropertyID, s.subLevelDb);
         s.masterLevelDb = tree.getProperty(Identifiers::BassMasterLevelPropertyID, s.masterLevelDb);
+        s.filterModel = bassFilterModelFromString(tree[Identifiers::BassFilterModelPropertyID].toString());
         set(s);
     }
 }

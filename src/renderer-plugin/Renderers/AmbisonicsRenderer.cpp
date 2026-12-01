@@ -24,7 +24,7 @@ namespace ananas::Ambisonics
 
     Server::StreamConfig AmbisonicsRenderer::getStreamConfig() const
     {
-        return {WFS::Sockets::AmbisonicsStreamSocketParams, NumChannels};
+        return {WFS::Sockets::AmbisonicsStreamSocketParams, NumStreamChannels};
     }
 
     void AmbisonicsRenderer::prepare(const double sampleRate, const int samplesPerBlock)
@@ -32,6 +32,8 @@ namespace ananas::Ambisonics
         for (auto &g: gains) g.fill(0.f);
         for (auto &filter: distanceFilters) filter.prepare(sampleRate);
         sourceBuffer.setSize(1, samplesPerBlock);
+        bassFilter.prepare(sampleRate, samplesPerBlock, static_cast<int>(NumChannels));
+        testFilter.prepare(sampleRate, samplesPerBlock, static_cast<int>(NumChannels));
     }
 
     juce::Point<float> AmbisonicsRenderer::getListenerMetres() const
@@ -45,12 +47,23 @@ namespace ananas::Ambisonics
 
     void AmbisonicsRenderer::process(const juce::AudioBuffer<float> &input, juce::AudioBuffer<float> &stream)
     {
+        encode(input, stream);
+        bassFilter.process(stream);
+    }
+
+    void AmbisonicsRenderer::processTestSignal(juce::AudioBuffer<float> &stream)
+    {
+        testFilter.process(stream);
+    }
+
+    void AmbisonicsRenderer::encode(const juce::AudioBuffer<float> &input, juce::AudioBuffer<float> &stream)
+    {
         const auto numSamples{stream.getNumSamples()};
         const auto mode{static_cast<int>(state.getRawParameterValue(WFS::Params::AmbisonicsInput.id)->load())};
 
         if (mode == WFS::Params::AmbisonicsInputPassThrough) {
             for (int ch{0}; ch < stream.getNumChannels(); ++ch) {
-                if (passThroughChannelOffset + ch < input.getNumChannels()) {
+                if (ch < static_cast<int>(NumChannels) && passThroughChannelOffset + ch < input.getNumChannels()) {
                     stream.copyFrom(ch, 0, input, passThroughChannelOffset + ch, 0, numSamples);
                 } else {
                     stream.clear(ch, 0, numSamples);
@@ -108,6 +121,12 @@ namespace ananas::Ambisonics
     void AmbisonicsRenderer::layoutChanged(const WFS::RenderLayout &layout)
     {
         sourceArea.store(layout.sourceArea);
+        bassFilter.setSettings(layout.bassFilter);
+        // Without highpass and latency.
+        auto testSettings{layout.bassFilter};
+        testSettings.model = WFS::BassFilterModel::linkwitzRiley4;
+        testSettings.highpass = false;
+        testFilter.setSettings(testSettings);
         speakerPositions.clear();
         speakerHeights.clear();
         for (const auto &s: layout.getSpeakers(::ananas::Utils::FirmwareType::ambisonicsModule)) {

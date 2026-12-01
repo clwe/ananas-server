@@ -27,6 +27,9 @@ namespace ananas::WFS
         // Condon-Shortley phase.
         constexpr static int AmbisonicOrder{4};
         constexpr static size_t NumAmbisonicChannels{(AmbisonicOrder + 1) * (AmbisonicOrder + 1)};
+        // The Ambisonics stream has one more: the sub feed, for modules on
+        // speaker protocol 3.
+        constexpr static size_t NumAmbisonicsStreamChannels{NumAmbisonicChannels + 1};
         constexpr static size_t MaxNumModules{16};
         // Linear array: number of module slots and speaker spacing.
         constexpr static int MinNumSlots{1};
@@ -234,6 +237,7 @@ namespace ananas::WFS
         inline static const juce::Identifier BassCrossoverPropertyID{"crossoverHz"};
         inline static const juce::Identifier BassHighpassMainsPropertyID{"highpassMains"};
         inline static const juce::Identifier BassSubLevelPropertyID{"subLevelDb"};
+        inline static const juce::Identifier BassFilterModelPropertyID{"filterModel"};
         inline static const juce::Identifier BassMasterLevelPropertyID{"masterLevelDb"};
 
         // The speakers the renderers use, with the problems checkLayout()

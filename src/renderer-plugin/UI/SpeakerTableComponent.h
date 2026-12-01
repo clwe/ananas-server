@@ -220,6 +220,8 @@ namespace ananas::WFS::UI
         juce::Label crossoverLabel, subLevelLabel, masterLevelLabel;
         juce::TextEditor crossoverField, subLevelField, masterLevelField;
         juce::ToggleButton highpassMainsButton;
+        juce::Label filterModelLabel;
+        juce::ComboBox filterModelSelector;
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SpeakerTableComponent)
     };

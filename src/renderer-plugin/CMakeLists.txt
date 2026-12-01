@@ -57,6 +57,7 @@ target_sources(ananasRenderer
         Renderers/AmbisonicsControlMessenger.cpp
         Renderers/AmbisonicEncoder.cpp
         Renderers/DistanceFilter.cpp
+        Renderers/BassFilter.cpp
         SecondarySourceMessenger.cpp
         VirtualSourceMessenger.cpp
         UI/WFSInterfaceComponent.cpp

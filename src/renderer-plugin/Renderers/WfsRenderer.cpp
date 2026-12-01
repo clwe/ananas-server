@@ -30,7 +30,8 @@ namespace ananas::WFS
 
     void WfsRenderer::prepare(const double sampleRate, const int samplesPerBlock)
     {
-        juce::ignoreUnused(sampleRate, samplesPerBlock);
+        juce::ignoreUnused(samplesPerBlock);
+        delay.prepare(sampleRate, static_cast<int>(Constants::NumSources));
         virtualSourceMessenger.startThread();
     }
 
@@ -43,10 +44,13 @@ namespace ananas::WFS
                 stream.clear(ch, 0, stream.getNumSamples());
             }
         }
+        delay.process(stream);
     }
 
     void WfsRenderer::layoutChanged(const RenderLayout &layout)
     {
+        delay.setDelaySeconds(layout.bassFilter.getLatencySeconds());
+
         // Virtual source positions are mapped onto the source area.
         if (sourceArea != layout.sourceArea) {
             sourceArea = layout.sourceArea;

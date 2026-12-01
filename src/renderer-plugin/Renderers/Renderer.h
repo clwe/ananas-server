@@ -31,6 +31,13 @@ namespace ananas::Rendering
         virtual void process(const juce::AudioBuffer<float> &input, juce::AudioBuffer<float> &stream) = 0;
 
         /**
+         * Audio thread, instead of process(), for the speaker test: the first
+         * channel of the stream holds the test signal, the others are silent.
+         * Fills in what modules need besides it.
+         */
+        virtual void processTestSignal(juce::AudioBuffer<float> &stream) { juce::ignoreUnused(stream); }
+
+        /**
          * Message thread: the array layout (slots, speaker positions) changed.
          */
         virtual void layoutChanged(const WFS::RenderLayout &layout) = 0;

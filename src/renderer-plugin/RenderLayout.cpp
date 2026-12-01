@@ -13,6 +13,11 @@ namespace ananas::WFS
         return info.firmwareType == ::ananas::Utils::FirmwareType::ambisonicsModule && info.speakerProtocol >= 2;
     }
 
+    bool usesSubFeed(const ModuleInfo &info)
+    {
+        return info.firmwareType == ::ananas::Utils::FirmwareType::ambisonicsModule && info.speakerProtocol >= 3;
+    }
+
     RenderLayout RenderLayout::compute(const SpeakerLayout& speakerLayout, const std::vector<ModuleList::Entry> &modules,
                                        const BassManagement &bassManagement)
     {
@@ -32,6 +37,8 @@ namespace ananas::WFS
         auto numMains = 0, numSubs = 0;
         // Whether any sub really plays the bass; otherwise the mains keep it.
         auto hasActiveSub = false;
+        // Whether any of them plays the server's sub feed.
+        auto needsSubFeed = false;
 
         for (const auto &s: speakerLayout.getSpeakers()) {
             if (s.moduleIp.isEmpty()) continue; // no module drives it
@@ -52,6 +59,7 @@ namespace ananas::WFS
             }
             if (s.role == SpeakerRole::subwoofer && module.isConnected && supportsSubwoofers(module.info)) {
                 hasActiveSub = true;
+                needsSubFeed = needsSubFeed || usesSubFeed(module.info);
             }
         }
 
@@ -67,8 +75,21 @@ namespace ananas::WFS
 
                 const auto isSub = o.role == SpeakerRole::subwoofer;
                 o.gain = isSub ? bassManagement.getSubGain(numMains, numSubs) : bassManagement.getMainGain();
+                if (usesSubFeed(m.info)) continue; // filtered by the server
                 o.crossoverHz = isSub || bassManagement.highpassMains ? bassManagement.crossoverHz : 0.f;
             }
+        }
+
+        if (needsSubFeed) {
+            // Older modules would lose the bass: they get the same channels,
+            // without the sub feed.
+            const auto allUseSubFeed = std::all_of(modules.begin(), modules.end(), [](const ModuleList::Entry &m)
+            {
+                return !m.isConnected || usesSubFeed(m.info)
+                       || m.info.firmwareType != ::ananas::Utils::FirmwareType::ambisonicsModule;
+            });
+            layout.bassFilter = {true, bassManagement.filterModel, bassManagement.crossoverHz,
+                                 bassManagement.highpassMains && allUseSubFeed};
         }
 
         // check the maximum possible number of sources that can be rendered for WFS

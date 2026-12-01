@@ -6,6 +6,40 @@
 
 namespace ananas::WFS
 {
+    // The lowpass of the sub feed (and the matching highpass) the server
+    // computes for modules on speaker protocol 3.
+    enum class BassFilterModel
+    {
+        linkwitzRiley4,
+        linkwitzRiley2,
+        // Adds latency (see BassFilterSettings); needs no highpass, as it
+        // never cancels with unfiltered mains.
+        linearPhase,
+    };
+
+    // For saving; bassFilterModelFromString returns linkwitzRiley4 for
+    // anything unknown.
+    juce::String toString(BassFilterModel model);
+    BassFilterModel bassFilterModelFromString(const juce::String &s);
+
+    /**
+     * What the server's BassFilter does, derived from BassManagement and the
+     * connected modules. The default does nothing.
+     */
+    struct BassFilterSettings
+    {
+        bool isActive = false;
+        BassFilterModel model = BassFilterModel::linkwitzRiley4;
+        float crossoverHz = 100.f;
+        bool highpass = false;
+
+        // Of the whole signal: 7 ms at 100 Hz for linear phase, inversely
+        // proportional to the crossover; otherwise 0.
+        [[nodiscard]] double getLatencySeconds() const;
+    };
+
+    bool operator==(const BassFilterSettings &a, const BassFilterSettings &b);
+
     /**
      * How Ambisonics modules share the bass between subwoofers and full-range
      * speakers. Only matters for layouts with subwoofers. See teensy-audiosync
@@ -21,6 +55,7 @@ namespace ananas::WFS
         // Attenuates full-range speakers and subs alike, so the subs' gain
         // doesn't clip their outputs.
         float masterLevelDb = 0.f;
+        BassFilterModel filterModel = BassFilterModel::linkwitzRiley4;
 
         /**
          * Linear gain of each sub, master level included. The decode isn't

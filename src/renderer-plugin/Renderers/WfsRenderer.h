@@ -3,6 +3,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Renderer.h"
+#include "BassFilter.h"
 #include "../VirtualSourceMessenger.h"
 
 namespace ananas::WFS
@@ -35,6 +36,8 @@ namespace ananas::WFS
 
         juce::AudioProcessorValueTreeState &state;
         VirtualSourceMessenger virtualSourceMessenger;
+        // Keeps the sources aligned with Ambisonics modules in mixed layouts.
+        Ambisonics::StreamDelay delay;
         // As last sent; none yet, so the first layout sends the positions.
         std::optional<SourceArea> sourceArea;
     };

@@ -592,6 +592,7 @@ void PluginProcessor::renderSpeakerTest(const size_t streamIndex, juce::AudioBuf
     }
     stream.applyGainRamp(0, 0, stream.getNumSamples(), gain, target);
     gain = target;
+    renderers[streamIndex]->processTestSignal(stream);
 }
 
 void PluginProcessor::assignModuleToSlot(const int slot, const juce::String &moduleIP)
@@ -664,7 +665,7 @@ void PluginProcessor::sendSpeakerPositions(const bool resendUnconfirmed)
         if (desired == desiredOutputs.end()) continue;
 
         const auto &outputs{desired->second};
-        const auto protocol{juce::jlimit(0, 2, info.speakerProtocol)};
+        const auto protocol{juce::jlimit(0, 3, info.speakerProtocol)};
 
         const auto sent{sentSpeakerGeometry.find(ip)};
         auto shouldSend{sent == sentSpeakerGeometry.end()
