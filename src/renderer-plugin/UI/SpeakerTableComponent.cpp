@@ -331,7 +331,7 @@ namespace ananas::WFS::UI
                                                  std::function<void(LayoutMode)> onLayoutModeSelectedCallback,
                                                  std::function<void()> onConvertToCustomLayoutCallback,
                                                  std::function<const SpeakerLayout &()> getLayoutToSaveCallback,
-                                                 std::function<void(std::vector<Speaker>)> onLayoutLoadedCallback,
+                                                 std::function<void(std::vector<Speaker>, std::optional<float>)> onLayoutLoadedCallback,
                                                  std::function<juce::Point<float>()> getListenerPositionCallback)
         : customLayout(customLayoutRef),
           sourceAreaSetup(sourceAreaSetupRef),
@@ -491,6 +491,26 @@ namespace ananas::WFS::UI
         filterModelSelector.onChange = [this] { applyBassManagementFields(); };
         addAndMakeVisible(filterModelSelector);
 
+        maxVolumeLabel.setText("Max. volume (dB)", juce::dontSendNotification);
+        maxVolumeLabel.setJustificationType(juce::Justification::centredRight);
+        maxVolumeField.setInputRestrictions(7, "-.0123456789");
+        maxVolumeField.setJustification(juce::Justification::centredRight);
+        const auto setMaxVolume = [this]
+        {
+            if (maxVolumeField.getText().containsAnyOf("0123456789")) {
+                customLayout.setMaxVolumeDb(maxVolumeField.getText().getFloatValue());
+            }
+            triggerAsyncUpdate();
+        };
+        maxVolumeField.onReturnKey = setMaxVolume;
+        maxVolumeField.onFocusLost = setMaxVolume;
+        for (auto *c: std::initializer_list<juce::SettableTooltipClient *>{&maxVolumeLabel, &maxVolumeField}) {
+            c->setTooltip("How loud this room's amplifiers and speakers may get: limits the volume, with the linear "
+                          "array too. Part of the custom layout and its file; 0 for no limit.");
+        }
+        addAndMakeVisible(maxVolumeLabel);
+        addAndMakeVisible(maxVolumeField);
+
         highpassMainsButton.setButtonText("Highpass full-range");
         highpassMainsButton.setTooltip("Without it, full-range speakers and subwoofers partly cancel around the "
                                        "crossover.");
@@ -571,7 +591,8 @@ namespace ananas::WFS::UI
         auto levels = right.removeFromBottom(30);
         auto filter = right.removeFromBottom(30);
         filterModelLabel.setBounds(filter.removeFromLeft(120));
-        filterModelSelector.setBounds(filter.removeFromLeft(220).reduced(2));
+        filterModelSelector.setBounds(filter.removeFromLeft(165).reduced(2));
+        auto filterRowRest = filter;
         auto crossover = right.removeFromBottom(30);
         crossoverLabel.setBounds(crossover.removeFromLeft(120));
         crossoverField.setBounds(crossover.removeFromLeft(55).reduced(2));
@@ -584,6 +605,8 @@ namespace ananas::WFS::UI
         auto area = right.removeFromBottom(30);
         right.removeFromBottom(5);
         layoutView.setBounds(right);
+        maxVolumeField.setBounds(filterRowRest.removeFromRight(55).reduced(2));
+        maxVolumeLabel.setBounds(filterRowRest.removeFromRight(115));
         sourceAreaXLabel.setBounds(area.removeFromLeft(120));
         sourceAreaXFrom.setBounds(area.removeFromLeft(55).reduced(2));
         sourceAreaXTo.setBounds(area.removeFromLeft(55).reduced(2));
@@ -764,6 +787,7 @@ namespace ananas::WFS::UI
         };
         showNumber(crossoverField, bassManagementNode[Identifiers::BassCrossoverPropertyID]);
         showNumber(subLevelField, bassManagementNode[Identifiers::BassSubLevelPropertyID]);
+        showNumber(maxVolumeField, customLayout.getLayout().getMaxVolumeDb());
         showNumber(masterLevelField, bassManagementNode[Identifiers::BassMasterLevelPropertyID]);
         filterModelSelector.setSelectedId(
             static_cast<int>(bassFilterModelFromString(bassManagementNode[Identifiers::BassFilterModelPropertyID].toString())) + 1,
@@ -958,10 +982,10 @@ namespace ananas::WFS::UI
         confirmReplacingCustomLayout(
             "The custom layout's speakers will be replaced by those in " + fileName + ".",
             [safeThis = juce::Component::SafePointer{this}, speakers = std::move(result.speakers),
-                warnings = result.warnings, fileName]
+                maxVolumeDb = result.maxVolumeDb, warnings = result.warnings, fileName]
             {
                 if (safeThis == nullptr || !safeThis->onLayoutLoaded) return;
-                safeThis->onLayoutLoaded(speakers);
+                safeThis->onLayoutLoaded(speakers, maxVolumeDb);
 
                 if (!warnings.isEmpty()) {
                     juce::AlertWindow::showAsync(juce::MessageBoxOptions::makeOptionsOk(

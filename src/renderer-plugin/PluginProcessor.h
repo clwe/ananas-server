@@ -15,6 +15,7 @@
 #include "SourceArea.h"
 #include "BassManagement.h"
 #include "SpeakerTest.h"
+#include "Volume.h"
 
 class PluginProcessor final : public juce::AudioProcessor,
                               public juce::ChangeListener,
@@ -107,8 +108,8 @@ public:
     void convertToCustomLayout();
 
     // Replaces the custom layout's speakers, e.g. with a loaded file, and
-    // switches to it.
-    void loadCustomLayout(std::vector<ananas::WFS::Speaker> speakers);
+    // switches to it. Without a limit of the volume, it stays as it is.
+    void loadCustomLayout(std::vector<ananas::WFS::Speaker> speakers, std::optional<float> maxVolumeDb = {});
 
     // The speakers the renderers use now, from either layout.
     [[nodiscard]] const ananas::WFS::SpeakerLayout &getSpeakerLayout() const;
@@ -122,6 +123,11 @@ public:
     juce::String startSpeakerTest(int speaker);
 
     void stopSpeakerTest();
+
+    // The modules' hardware volume.
+    [[nodiscard]] ananas::WFS::VolumeSetup &getVolumeSetup();
+
+    [[nodiscard]] juce::String getVolumeStatus() const;
 
     [[nodiscard]] ananas::WFS::SpeakerTestState getSpeakerTestState() const;
 
@@ -239,6 +245,14 @@ private:
     // Audio thread: noise on channel 0 of the tested stream, silence on the
     // others.
     void renderSpeakerTest(size_t streamIndex, juce::AudioBuffer<float> &stream);
+
+    // Sends the volume to modules that don't have it yet, often enough to
+    // follow the slider.
+    void sendVolume();
+
+    ananas::WFS::VolumeSetup volumeSetup;
+    ananas::WFS::VolumeSender volumeSender;
+    juce::TimedCallback volumeTimer{[this] { sendVolume(); }};
 
     // The speaker under test; -1 if none.
     int testedSpeaker{-1};

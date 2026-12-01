@@ -67,6 +67,13 @@ namespace ananas::WFS
         return true;
     }
 
+    bool SecondarySourceMessenger::sendVolume(const juce::String &moduleIP, const float dB)
+    {
+        juce::OSCBundle bundle;
+        bundle.addElement(juce::OSCMessage{"/volume", dB});
+        return sendBundle(moduleIP, bundle);
+    }
+
     bool SecondarySourceMessenger::sendBundle(const juce::String &moduleIP, const juce::OSCBundle &bundle)
     {
         disconnect();
@@ -79,7 +86,7 @@ namespace ananas::WFS
         if (!send(bundle)) {
             // E.g. no route to the module; its address must be on the same
             // subnet as the local interface.
-            std::cerr << "Failed to send speaker positions to " << moduleIP << ": " << std::strerror(errno) << std::endl;
+            std::cerr << "Failed to send to " << moduleIP << ": " << std::strerror(errno) << std::endl;
             return false;
         }
 

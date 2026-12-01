@@ -36,7 +36,7 @@ namespace ananas::WFS::UI
                               std::function<void(LayoutMode)> onLayoutModeSelected,
                               std::function<void()> onConvertToCustomLayout,
                               std::function<const SpeakerLayout &()> getLayoutToSave,
-                              std::function<void(std::vector<Speaker>)> onLayoutLoaded,
+                              std::function<void(std::vector<Speaker>, std::optional<float> maxVolumeDb)> onLayoutLoaded,
                               std::function<juce::Point<float>()> getListenerPosition);
 
         ~SpeakerTableComponent() override;
@@ -186,7 +186,7 @@ namespace ananas::WFS::UI
         std::function<void(LayoutMode)> onLayoutModeSelected;
         std::function<void()> onConvertToCustomLayout;
         std::function<const SpeakerLayout &()> getLayoutToSave;
-        std::function<void(std::vector<Speaker>)> onLayoutLoaded;
+        std::function<void(std::vector<Speaker>, std::optional<float> maxVolumeDb)> onLayoutLoaded;
         std::function<juce::Point<float>()> getListenerPosition;
         // Kept while its dialog is open.
         std::unique_ptr<juce::FileChooser> fileChooser;
@@ -220,6 +220,9 @@ namespace ananas::WFS::UI
         juce::Label crossoverLabel, subLevelLabel, masterLevelLabel;
         juce::TextEditor crossoverField, subLevelField, masterLevelField;
         juce::ToggleButton highpassMainsButton;
+        // The limit of the hardware volume, in dB.
+        juce::Label maxVolumeLabel;
+        juce::TextEditor maxVolumeField;
         juce::Label filterModelLabel;
         juce::ComboBox filterModelSelector;
 

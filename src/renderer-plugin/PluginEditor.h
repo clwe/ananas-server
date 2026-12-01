@@ -5,6 +5,7 @@
 #include <NetworkOverviewComponent.h>
 #include "UI/WFSInterfaceComponent.h"
 #include "UI/SpeakerTableComponent.h"
+#include "UI/VolumeBar.h"
 #include "UI/WfsLookAndFeel.h"
 
 class PluginEditor final : public juce::AudioProcessorEditor,
@@ -40,6 +41,7 @@ private:
     ananas::UI::NetworkOverviewComponent networkOverview;
     ananas::WFS::UI::WFSInterfaceComponent wfsInterface;
     ananas::WFS::UI::SpeakerTableComponent speakerTable;
+    ananas::WFS::UI::VolumeBar volumeBar;
     juce::ApplicationCommandManager commandManager;
 };
 

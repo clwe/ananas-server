@@ -91,10 +91,15 @@ namespace ananas
         juce::uint8 speakerProtocol{0};
         // The last /ss/id the module received; 0 after a reboot.
         juce::uint32 speakerSetId{0};
+        // Hardware volume (teensy-audiosync docs/firmware-handover-volume.md):
+        // 1, understands /volume; and what it's set to: 0 = full level, each
+        // step 0.375 dB less, 255 = muted.
+        juce::uint8 volumeProtocol{0};
+        juce::uint8 volume{0};
     };
 #pragma pack(pop)
 
-    static_assert(sizeof(ClientAnnouncePacket) == 57, "ClientAnnouncePacket must match the client firmware's wire format");
+    static_assert(sizeof(ClientAnnouncePacket) == 59, "ClientAnnouncePacket must match the client firmware's wire format");
 
     // Size of the announcement sent by firmware that predates numSources/numSpeakers.
     constexpr size_t LegacyClientAnnouncePacketSize{offsetof(ClientAnnouncePacket, numSources)};

@@ -2,6 +2,7 @@
 #define LAYOUTFILE_H
 
 #include "SpeakerLayout.h"
+#include <optional>
 
 namespace ananas::WFS
 {
@@ -24,6 +25,8 @@ namespace ananas::WFS
      * "z" (height, default 0) and "facing" (the direction the speaker points,
      * a vector [x, y, z]; default [0, -1, 0], towards the listener) are
      * optional. A speaker without "module" isn't driven by any module.
+     * "maxVolumeDb" (file-wide, optional, default 0) limits the modules'
+     * hardware volume.
      * Unknown fields are ignored, so newer files with extra fields still
      * load.
      */
@@ -39,6 +42,8 @@ namespace ananas::WFS
             // Empty if anything in the file is wrong; a layout is loaded
             // completely or not at all.
             std::vector<Speaker> speakers;
+            // Nothing if the format can't state it (IEM).
+            std::optional<float> maxVolumeDb;
             // Why the file can't be loaded; empty if it can.
             juce::StringArray errors;
             // Loaded, but worth knowing, e.g. fields that are ignored.

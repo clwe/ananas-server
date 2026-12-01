@@ -49,6 +49,8 @@ namespace ananas::WFS
         // Speaker positions are resent if a module's announcement doesn't
         // echo what was sent (e.g. after a reboot), at most this often.
         constexpr static juce::uint32 SpeakerPositionResendIntervalMs{2000};
+        // How often the volume is sent while it changes.
+        constexpr static int VolumeIntervalMs{50};
         constexpr static float SpeakerPositionToleranceMetres{1e-3f};
 
         constexpr static int WFSMessengerThreadTimeout{1000};
@@ -247,6 +249,8 @@ namespace ananas::WFS
         // Speaker children use the index, position, module and output
         // properties below.
         inline static const juce::Identifier CustomLayoutTreeType{"CustomLayout"};
+        // The limit of the hardware volume, in dB, of the custom layout.
+        inline static const juce::Identifier MaxVolumePropertyID{"maxVolumeDb"};
         // Which layout the renderers use: the linear array or the custom one.
         inline static const juce::Identifier LayoutTreeType{"Layout"};
         inline static const juce::Identifier LayoutModePropertyID{"mode"};

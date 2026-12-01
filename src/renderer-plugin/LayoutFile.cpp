@@ -1,4 +1,5 @@
 #include "LayoutFile.h"
+#include "Volume.h"
 
 namespace ananas::WFS::LayoutFile
 {
@@ -51,6 +52,9 @@ namespace ananas::WFS::LayoutFile
         file->setProperty("version", CurrentVersion);
         file->setProperty("units", Units);
         file->setProperty("coordinates", Coordinates);
+        if (layout.getMaxVolumeDb() < Volume::MaxDb) {
+            file->setProperty("maxVolumeDb", rounded(layout.getMaxVolumeDb()));
+        }
         file->setProperty("speakers", speakers);
 
         return juce::JSON::toString(juce::var{file});
@@ -93,6 +97,17 @@ namespace ananas::WFS::LayoutFile
         if (speakers == nullptr) {
             result.errors.add("The file has no speaker list (\"speakers\").");
             return result;
+        }
+
+        result.maxVolumeDb = Volume::MaxDb;
+        if (file.hasProperty("maxVolumeDb")) {
+            const auto limit = file["maxVolumeDb"];
+            if (isNumber(limit) && static_cast<float>(limit) <= Volume::MaxDb && static_cast<float>(limit) >= Volume::MutedDb) {
+                result.maxVolumeDb = static_cast<float>(limit);
+            } else {
+                // Not loaded at all, rather than without its limit.
+                result.errors.add("\"maxVolumeDb\" has to be a number between " + juce::String{Volume::MutedDb, 3} + " and 0.");
+            }
         }
 
         std::vector<Speaker> loaded;

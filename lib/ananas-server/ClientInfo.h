@@ -50,6 +50,10 @@ namespace ananas
         // module, and change with its firmware.
         int speakerProtocol{0};
         juce::uint32 speakerSetId{0};
+        // Whether the module understands /volume, and what it's set to (see
+        // ClientAnnouncePacket). Not saved either.
+        int volumeProtocol{0};
+        int volume{0};
 
     private:
         juce::uint32 lastReceiveTime{0};

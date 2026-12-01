@@ -41,15 +41,16 @@ PluginEditor::PluginEditor(PluginProcessor &p)
           {
               return getProcessor().getSpeakerLayout();
           },
-          [this](std::vector<ananas::WFS::Speaker> speakers)
+          [this](std::vector<ananas::WFS::Speaker> speakers, const std::optional<float> maxVolumeDb)
           {
-              getProcessor().loadCustomLayout(std::move(speakers));
+              getProcessor().loadCustomLayout(std::move(speakers), maxVolumeDb);
           },
           [this]
           {
               return getProcessor().getListenerPosition();
           }
-      )
+      ),
+      volumeBar(getProcessor().getVolumeSetup(), [this] { return getProcessor().getVolumeStatus(); })
 {
     juce::Desktop::getInstance().setDefaultLookAndFeel(&lookAndFeel);
 
@@ -60,6 +61,7 @@ PluginEditor::PluginEditor(PluginProcessor &p)
     speakerTable.getSpeakerTestState = [this] { return getProcessor().getSpeakerTestState(); };
 
     addAndMakeVisible(tabbedComponent);
+    addAndMakeVisible(volumeBar);
     tabbedComponent.addTab(
         ananas::WFS::Strings::WfsTabName,
         juce::Colours::whitesmoke,
@@ -80,7 +82,7 @@ PluginEditor::PluginEditor(PluginProcessor &p)
     );
     lookAndFeel.setNumberOfTabs(tabbedComponent.getNumTabs());
 
-    setSize(ananas::UI::Dimensions::UiWidth, ananas::UI::Dimensions::UiHeight);
+    setSize(ananas::UI::Dimensions::UiWidth, ananas::UI::Dimensions::UiHeight + ananas::WFS::UI::VolumeBar::Height);
 
 #if SHOW_NO_NETWORK_OVERLAY
     getProcessor().getServer().addChangeListener(&wfsInterface);
@@ -116,7 +118,9 @@ void PluginEditor::paint(juce::Graphics &g)
 void PluginEditor::resized()
 {
     lookAndFeel.setTotalWidth(getWidth());
-    tabbedComponent.setBounds(getLocalBounds());
+    auto bounds{getLocalBounds()};
+    volumeBar.setBounds(bounds.removeFromBottom(ananas::WFS::UI::VolumeBar::Height));
+    tabbedComponent.setBounds(bounds);
 }
 
 juce::ApplicationCommandTarget *PluginEditor::getNextCommandTarget()

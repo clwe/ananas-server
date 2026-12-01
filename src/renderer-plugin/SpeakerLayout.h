@@ -77,8 +77,14 @@ public:
     [[nodiscard]] const std::vector<Speaker> &getSpeakers() const;
     void setSpeakers(std::vector<Speaker> newSpeakers);
 
+    // How loud the room's amplifiers and speakers may get: the limit of the
+    // modules' hardware volume (see Volume), in dB; 0 for none.
+    [[nodiscard]] float getMaxVolumeDb() const { return maxVolumeDb; }
+    void setMaxVolumeDb(float dB) { maxVolumeDb = dB; }
+
 private:
     std::vector<Speaker> speakers;
+    float maxVolumeDb = 0.f;
 };
 
 }

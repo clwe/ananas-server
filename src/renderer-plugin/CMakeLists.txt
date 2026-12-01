@@ -50,6 +50,7 @@ target_sources(ananasRenderer
         SourceArea.cpp
         BassManagement.cpp
         SpeakerTest.cpp
+        Volume.cpp
         PluginEditor.cpp
         PluginProcessor.cpp
         Renderers/WfsRenderer.cpp
@@ -63,6 +64,7 @@ target_sources(ananasRenderer
         UI/WFSInterfaceComponent.cpp
         UI/SpeakerTableComponent.cpp
         UI/LayoutView.cpp
+        UI/VolumeBar.cpp
         UI/XYControllerComponent.cpp
         UI/ModuleComponent.cpp
         UI/WfsLookAndFeel.cpp

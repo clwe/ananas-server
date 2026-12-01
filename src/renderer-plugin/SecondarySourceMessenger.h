@@ -34,6 +34,9 @@ namespace ananas::WFS
         bool sendGeometry(const juce::String &moduleIP, juce::uint32 setId, const std::vector<OutputGeometry> &outputs,
                           int protocol);
 
+        // The hardware volume, in dB (docs/firmware-handover-volume.md).
+        bool sendVolume(const juce::String &moduleIP, float dB);
+
     private:
         bool sendBundle(const juce::String &moduleIP, const juce::OSCBundle &bundle);
 

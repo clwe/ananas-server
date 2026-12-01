@@ -64,6 +64,7 @@ PluginProcessor::PluginProcessor()
     speakerLayoutTree = dynamicTree.getOrCreateChildWithName(ananas::WFS::Identifiers::SpeakerLayoutTreeType, nullptr);
 
     updateRenderLayout();
+    volumeTimer.startTimer(ananas::WFS::Constants::VolumeIntervalMs);
     startTimer(ananas::WFS::Constants::SpeakerPositionResendIntervalMs / 2);
 }
 
@@ -78,6 +79,7 @@ PluginProcessor::~PluginProcessor()
     sourceAreaSetup.removeChangeListener(this);
     bassManagementSetup.removeChangeListener(this);
     stopTimer();
+    volumeTimer.stopTimer();
 }
 
 void PluginProcessor::prepareToPlay(const double sampleRate, const int samplesPerBlock)
@@ -393,10 +395,11 @@ void PluginProcessor::convertToCustomLayout()
     loadCustomLayout(generateLinearArray().layout.getSpeakers());
 }
 
-void PluginProcessor::loadCustomLayout(std::vector<ananas::WFS::Speaker> speakers)
+void PluginProcessor::loadCustomLayout(std::vector<ananas::WFS::Speaker> speakers, const std::optional<float> maxVolumeDb)
 {
     // The index of the tested speaker may mean another one afterwards.
     stopSpeakerTest();
+    if (maxVolumeDb) customLayout.setMaxVolumeDb(*maxVolumeDb);
     customLayout.setSpeakers(std::move(speakers));
     setLayoutMode(ananas::WFS::LayoutMode::custom);
     // setLayoutMode only updates if the mode changes.
@@ -607,6 +610,9 @@ void PluginProcessor::updateRenderLayout()
 
     const auto linArr = generateLinearArray();
     speakerLayout = isCustom ? customLayout.getLayout() : linArr.layout;
+    // The amplifiers are the same, whichever layout is used.
+    speakerLayout.setMaxVolumeDb(customLayout.getLayout().getMaxVolumeDb());
+    volumeSetup.setLimit(speakerLayout.getMaxVolumeDb());
     const auto &speakers = speakerLayout;
 
     renderLayout = ananas::WFS::RenderLayout::compute(speakers, modules, bassManagementSetup.get());
@@ -699,6 +705,28 @@ void PluginProcessor::sendSpeakerPositions(const bool resendUnconfirmed)
     }
 
     updateSpeakerTestNoise();
+}
+
+void PluginProcessor::sendVolume()
+{
+    const auto value{ananas::WFS::Volume::toRegister(volumeSetup.getVolume())};
+    const auto targets{
+        volumeSender.getTargets(server->getModuleList()->getEntries(), value, juce::Time::getMillisecondCounter())
+    };
+    for (const auto &ip: targets) {
+        secondarySourceMessenger.sendVolume(ip, ananas::WFS::Volume::fromRegister(value));
+    }
+}
+
+ananas::WFS::VolumeSetup &PluginProcessor::getVolumeSetup()
+{
+    return volumeSetup;
+}
+
+juce::String PluginProcessor::getVolumeStatus() const
+{
+    return ananas::WFS::describeVolumeStatus(server->getModuleList()->getEntries(),
+                                             ananas::WFS::Volume::toRegister(volumeSetup.getVolume()));
 }
 
 juce::uint32 PluginProcessor::takeSpeakerSetId()

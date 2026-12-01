@@ -42,6 +42,10 @@ namespace ananas::WFS
         // Replaces all speakers, e.g. with a generated linear array.
         void setSpeakers(std::vector<Speaker> speakers);
 
+        // The limit of the hardware volume, in dB; 0 at most. Ignores values
+        // that aren't numbers.
+        void setMaxVolumeDb(float dB);
+
         // Appends a speaker; returns its index.
         int addSpeaker(const Speaker &speaker = {});
 

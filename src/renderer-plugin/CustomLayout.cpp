@@ -1,5 +1,6 @@
 #include "CustomLayout.h"
 #include "WFSUtils.h"
+#include "Volume.h"
 
 namespace ananas::WFS
 {
@@ -35,6 +36,17 @@ namespace ananas::WFS
     void CustomLayout::setSpeakers(std::vector<Speaker> speakers)
     {
         apply(std::move(speakers));
+    }
+
+    void CustomLayout::setMaxVolumeDb(const float dB)
+    {
+        if (!std::isfinite(dB)) return;
+
+        const auto limited = juce::jlimit(Volume::MutedDb, Volume::MaxDb, dB);
+        if (juce::exactlyEqual(limited, layout.getMaxVolumeDb())) return;
+
+        layout.setMaxVolumeDb(limited);
+        sendChangeMessage();
     }
 
     int CustomLayout::addSpeaker(const Speaker &speaker)
@@ -123,6 +135,7 @@ namespace ananas::WFS
     juce::ValueTree CustomLayout::toValueTree() const
     {
         juce::ValueTree tree(Identifiers::CustomLayoutTreeType);
+        tree.setProperty(Identifiers::MaxVolumePropertyID, layout.getMaxVolumeDb(), nullptr);
         const auto &speakers = layout.getSpeakers();
 
         for (size_t i = 0; i < speakers.size(); ++i) {
@@ -147,6 +160,8 @@ namespace ananas::WFS
     void CustomLayout::fromValueTree(const juce::ValueTree &tree)
     {
         if (!tree.hasType(Identifiers::CustomLayoutTreeType)) return;
+
+        setMaxVolumeDb(tree.getProperty(Identifiers::MaxVolumePropertyID, 0.f));
 
         // Ordered by their index property, not by their order in the tree.
         std::vector<std::pair<int, Speaker>> indexed;

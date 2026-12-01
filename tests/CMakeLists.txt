@@ -17,6 +17,8 @@ target_sources(ananas_tests
         ${CMAKE_SOURCE_DIR}/src/renderer-plugin/Renderers/BassFilter.cpp
         ${CMAKE_SOURCE_DIR}/src/renderer-plugin/BassManagement.cpp
         SpeakerTestTests.cpp
+        VolumeTests.cpp
+        ${CMAKE_SOURCE_DIR}/src/renderer-plugin/Volume.cpp
         ${CMAKE_SOURCE_DIR}/src/renderer-plugin/SpeakerTest.cpp
         ModuleListTests.cpp
         SwitchListTests.cpp
