@@ -13,6 +13,7 @@ target_sources(ananas_tests
         IemLayoutTests.cpp
         SourceAreaTests.cpp
         ChangedValuesTests.cpp
+        UnusedModulesTests.cpp
         BassManagementTests.cpp
         BassFilterTests.cpp
         ${CMAKE_SOURCE_DIR}/src/renderer-plugin/Renderers/BassFilter.cpp

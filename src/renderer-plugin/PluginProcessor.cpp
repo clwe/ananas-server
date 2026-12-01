@@ -393,6 +393,21 @@ void PluginProcessor::setLayoutMode(const ananas::WFS::LayoutMode mode)
     updateRenderLayout();
 }
 
+juce::StringArray PluginProcessor::getUnusedModules() const
+{
+    return ananas::WFS::findUnusedModules(server->getModuleList()->getEntries(), linearArraySetup.getSettings(),
+                                          customLayout.getLayout());
+}
+
+void PluginProcessor::removeUnusedModules(const juce::StringArray &ips)
+{
+    juce::StringArray stillUnused;
+    for (const auto &ip: getUnusedModules()) {
+        if (ips.contains(ip)) stillUnused.add(ip);
+    }
+    server->getModuleList()->remove(stillUnused);
+}
+
 void PluginProcessor::convertToCustomLayout()
 {
     loadCustomLayout(generateLinearArray().layout.getSpeakers());

@@ -57,6 +57,8 @@ PluginEditor::PluginEditor(PluginProcessor &p)
 
     setLookAndFeel(&lookAndFeel);
 
+    speakerTable.getUnusedModules = [this] { return getProcessor().getUnusedModules(); };
+    speakerTable.removeUnusedModules = [this](const juce::StringArray &ips) { getProcessor().removeUnusedModules(ips); };
     speakerTable.startSpeakerTest = [this](const int speaker) { return getProcessor().startSpeakerTest(speaker); };
     speakerTable.stopSpeakerTest = [this] { getProcessor().stopSpeakerTest(); };
     speakerTable.getSpeakerTestState = [this] { return getProcessor().getSpeakerTestState(); };

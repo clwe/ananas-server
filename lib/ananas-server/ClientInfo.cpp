@@ -298,6 +298,24 @@ namespace ananas
         return entries;
     }
 
+    void ModuleList::remove(const juce::StringArray &ips)
+    {
+        bool changed{false};
+        {
+            const juce::ScopedLock sl{lock};
+
+            for (const auto &ip: ips) {
+                const auto iter{modules.find(ip)};
+                if (iter == modules.end() || iter->second.isConnected()) continue;
+                modules.erase(iter);
+                changed = true;
+                std::cout << "Module " << ip << " removed." << std::endl;
+            }
+        }
+
+        if (changed) sendChangeMessage();
+    }
+
     juce::ValueTree ModuleList::toValueTree(const bool includeConnectionState) const
     {
         const juce::ScopedLock sl{lock};

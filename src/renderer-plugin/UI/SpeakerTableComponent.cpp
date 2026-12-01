@@ -356,6 +356,11 @@ namespace ananas::WFS::UI
         addChildComponent(addSpeakerButton);
         addChildComponent(removeSpeakersButton);
         addChildComponent(assignModuleButton);
+        addAndMakeVisible(removeModulesButton);
+        removeModulesButton.setButtonText("Remove unused modules...");
+        removeModulesButton.setTooltip("Forgets modules that are neither connected nor assigned, in the linear array or "
+                                       "the custom layout. They come back when they connect.");
+        removeModulesButton.onClick = [this] { showRemoveUnusedModules(); };
         addAndMakeVisible(table);
         addAndMakeVisible(layoutView);
         addAndMakeVisible(speakerTestButton);
@@ -597,7 +602,8 @@ namespace ananas::WFS::UI
         auto bounds = getLocalBounds().reduced(10);
 
         auto top = bounds.removeFromTop(30);
-        title.setBounds(top.removeFromLeft(120));
+        title.setBounds(top.removeFromLeft(100));
+        removeModulesButton.setBounds(top.removeFromLeft(220).reduced(2));
         loadButton.setBounds(top.removeFromRight(130).reduced(2));
         saveButton.setBounds(top.removeFromRight(130).reduced(2));
         top.removeFromRight(10);
@@ -907,6 +913,33 @@ namespace ananas::WFS::UI
         moduleProblemsLabel.setText(moduleProblems, juce::dontSendNotification);
         moduleProblemsLabel.setTooltip(moduleProblems);
         resized();
+    }
+
+    void SpeakerTableComponent::showRemoveUnusedModules()
+    {
+        if (!getUnusedModules || !removeUnusedModules) return;
+
+        const auto unused = getUnusedModules();
+        if (unused.isEmpty()) {
+            juce::AlertWindow::showAsync(juce::MessageBoxOptions::makeOptionsOk(
+                                             juce::MessageBoxIconType::InfoIcon,
+                                             "Remove unused modules",
+                                             "All known modules are connected or assigned."),
+                                         nullptr);
+            return;
+        }
+
+        juce::AlertWindow::showAsync(
+            juce::MessageBoxOptions::makeOptionsOkCancel(
+                juce::MessageBoxIconType::QuestionIcon,
+                "Remove unused modules",
+                "These modules are neither connected nor assigned:\n\n" + unused.joinIntoString("\n")
+                + "\n\nRemove them? They come back when they connect.",
+                "Remove", "Cancel"),
+            [safeThis = juce::Component::SafePointer{this}, unused](const int result)
+            {
+                if (result == 1 && safeThis != nullptr) safeThis->removeUnusedModules(unused);
+            });
     }
 
     void SpeakerTableComponent::showAssignModuleMenu()

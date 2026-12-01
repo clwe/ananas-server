@@ -60,6 +60,10 @@ namespace ananas::WFS::UI
         std::function<void()> stopSpeakerTest;
         std::function<SpeakerTestState()> getSpeakerTestState;
 
+        // Modules that are neither connected nor assigned, and forgetting them.
+        std::function<juce::StringArray()> getUnusedModules;
+        std::function<void(const juce::StringArray &ips)> removeUnusedModules;
+
     private:
         // A module the user can assign speakers to.
         struct ModuleOption
@@ -144,6 +148,9 @@ namespace ananas::WFS::UI
 
         void update();
 
+        // Asks first.
+        void showRemoveUnusedModules();
+
         // Starts the noise on a speaker, or stops it if it plays there.
         void toggleSpeakerTest(int index);
 
@@ -212,6 +219,7 @@ namespace ananas::WFS::UI
         juce::TextButton addSpeakerButton;
         juce::TextButton removeSpeakersButton;
         juce::TextButton assignModuleButton;
+        juce::TextButton removeModulesButton;
         // The modules offered by assignModuleButton, as of the last update().
         std::vector<ModuleOption> moduleOptions;
         Table table;

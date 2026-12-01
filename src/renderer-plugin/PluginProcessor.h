@@ -16,6 +16,7 @@
 #include "BassManagement.h"
 #include "SpeakerTest.h"
 #include "Volume.h"
+#include "UnusedModules.h"
 
 class PluginProcessor final : public juce::AudioProcessor,
                               public juce::ChangeListener,
@@ -102,6 +103,12 @@ public:
     // Which layout the renderers use. The other one is kept, so switching
     // back and forth loses nothing.
     void setLayoutMode(ananas::WFS::LayoutMode mode);
+
+    // Known modules that are neither connected nor assigned.
+    [[nodiscard]] juce::StringArray getUnusedModules() const;
+
+    // Forgets these modules, except any that are in use by now.
+    void removeUnusedModules(const juce::StringArray &ips);
 
     // Copies the speakers of the current linear array into the custom
     // layout, replacing what it had, and switches to it.

@@ -111,6 +111,12 @@ namespace ananas
 
         [[nodiscard]] std::vector<Entry> getEntries() const;
 
+        /**
+         * Forgets these modules, except any that are connected. They come back
+         * when they announce themselves.
+         */
+        void remove(const juce::StringArray &ips);
+
         [[nodiscard]] juce::ValueTree toValueTree(bool includeConnectionState = false) const;
 
         void fromValueTree(const juce::ValueTree &tree);
