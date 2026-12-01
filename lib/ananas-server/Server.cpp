@@ -4,6 +4,7 @@
 #include <AnanasUtils.h>
 #include <AuthorityInfo.h>
 #include "HttpRequest.h"
+#include "ReceiveFrom.h"
 #include <chrono>
 #include <thread>
 #include <cstring>
@@ -444,7 +445,7 @@ namespace ananas::Server
             if (socket.waitUntilReady(true, timeoutMs)) {
                 if (threadShouldExit()) break;
 
-                auto bytesRead{socket.read(buffer, Constants::ListenerBufferSize, false, senderIP, senderPort)};
+                const auto bytesRead{receiveFrom(socket.getRawSocketHandle(), buffer, Constants::ListenerBufferSize, senderIP)};
 
                 if (bytesRead > 0) {
                     numBytesRead = bytesRead;
@@ -509,13 +510,13 @@ namespace ananas::Server
 
             // Syncs first: if both are waiting, the Follow_Up needs its Sync.
             while (eventFd >= 0 && eventSocket.waitUntilReady(true, 0) == 1) {
-                const auto size{eventSocket.read(buffer, Constants::ListenerBufferSize, false, senderIP, senderPort)};
+                const auto size{receiveFrom(eventFd, buffer, Constants::ListenerBufferSize, senderIP)};
                 if (size <= 0) break;
                 timebase.handleEvent(buffer, size, getSteadyTimeNs());
             }
 
             while (socket.waitUntilReady(true, 0) == 1) {
-                numBytesRead = socket.read(buffer, Constants::ListenerBufferSize, false, senderIP, senderPort);
+                numBytesRead = receiveFrom(socket.getRawSocketHandle(), buffer, Constants::ListenerBufferSize, senderIP);
                 if (numBytesRead <= 0) break;
                 handlePacket();
             }

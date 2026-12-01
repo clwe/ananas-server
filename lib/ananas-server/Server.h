@@ -189,7 +189,6 @@ namespace ananas::Server
             // Size of the packet currently in buffer.
             int numBytesRead{0};
             juce::String senderIP{};
-            int senderPort{0};
         };
 
         //======================================================================
