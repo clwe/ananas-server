@@ -57,6 +57,11 @@ namespace ananas::Server
             int64_t errorNs{0};
             // For ignored messages that aren't outliers.
             const char *reason{nullptr};
+            // The message's time and when its Sync arrived, if it has one that
+            // counts; localTimeNs is 0 otherwise.
+            Timestamp timestamp{};
+            // It has a time that's impossible.
+            bool isTimeInvalid{false};
         };
 
         // A message from the event port (Sync).

@@ -141,6 +141,7 @@ namespace ananas::Server
         constexpr static int AuthorityConnectednessCheckIntervalMs{1000};
 
         constexpr static int SwitchInspectorRequestTimeoutS{1};
+        constexpr static int SwitchEnablePtpAttempts{3};
         inline static const juce::StringRef SwitchMonitorPtpPath{"/rest/system/ptp/monitor"};
         inline static const juce::StringRef SwitchDisablePtpPath{"/rest/system/ptp/disable"};
         inline static const juce::StringRef SwitchEnablePtpPath{"/rest/system/ptp/enable"};
@@ -153,17 +154,18 @@ namespace ananas::Server
     class Threads
     {
     public:
-        // The inspector gives up a running request when asked to stop, but
-        // lets a PTP reset (two requests of up to SwitchInspectorRequestTimeoutS
-        // each) finish, so PTP isn't left disabled on the switch.
         inline static const Utils::ThreadParams InterfaceMonitorThreadParams{
             "Ananas Interface Monitor",
             1000
         };
 
+        // The inspector gives up a running request when asked to stop, but
+        // lets a PTP reset finish, so PTP isn't left disabled on the switch:
+        // up to 1 + SwitchEnablePtpAttempts requests, of
+        // SwitchInspectorRequestTimeoutS each, with pauses.
         inline static const Utils::ThreadParams SwitchInspectorThreadParams{
             "Ananas Switch Inspector",
-            3000
+            6500
         };
     };
 

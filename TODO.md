@@ -340,8 +340,13 @@ Positions stay on the server; the firmware never stores or hardcodes them.
 - [ ] Adaptive resampling on the server, so audio devices other than the Teensy
       authority can be used without drift (see
       `../docs-and-dev-notes/clocking-and-resampling.md`).
-- [ ] Reset PTP on the switch automatically when its relayed time jumps, e.g.
-      after the time authority rebooted.
+- [x] **Reset PTP on the switch automatically** when it sends random times, as
+      it did after the time authority's time had jumped back (the authority
+      avoids that now). `PtpWatchdog`: if 10 messages in a row each agree with
+      none of the 9 before, PTP is reset on the switch they come from, if it's
+      in the list with its login; at most once a minute, and 3 times. Tested
+      with the recorded times, not yet on hardware. Enabling PTP again is
+      tried three times, so a reset doesn't leave it disabled.
 - [ ] Investigate the timestamp corrections (about −12/+11 ms) seen right
       after adding a switch in the UI. The switch inspector started a `curl`
       process for every request then; it uses a socket now, so check whether
@@ -399,9 +404,9 @@ Positions stay on the server; the firmware never stores or hardcodes them.
       from testing). Tested on hardware, by pulling the Ethernet cable (macOS
       removes the address then): sound, volume and positions come back by
       themselves, also if REAPER was started without the cable or without the
-      adapter. The message says whether the adapter has no link (macOS only).
-      Not tested: unplugging the adapter while playing, and the sender for
-      WFS modules.
+      adapter, and if another adapter takes over while REAPER runs. The
+      message says what to set or check: cable, address, subnet mask (which
+      adapter, only on macOS). Not tested: the sender for WFS modules.
 - [ ] Authority announcement: check the received packet size, and guard
       `AuthorityInfo` with a lock (written by the listener thread, read by the UI).
 - [ ] Ananas Server plugin: save and restore its state (switches).

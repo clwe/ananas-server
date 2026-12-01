@@ -11,6 +11,7 @@
 #include "LocalInterface.h"
 #include <ErrorReporter.h>
 #include "PtpTimebase.h"
+#include "PtpWatchdog.h"
 
 namespace ananas::Server
 {
@@ -220,7 +221,7 @@ namespace ananas::Server
                 int64_t receiveTimeNs{0};
             };
 
-            explicit TimestampListener(const Utils::ListenerThreadSocketParams &p);
+            TimestampListener(const Utils::ListenerThreadSocketParams &p, SwitchList &switches);
 
             // Works without Syncs if their port can't be opened.
             bool connect() override;
@@ -250,11 +251,16 @@ namespace ananas::Server
 
             void publish(bool isNewTimebase);
 
+            // Resets PTP on the switch if it sends random times.
+            void checkForRandomTimes(const PtpTimebase::Result &result);
+
             // For Syncs.
             juce::DatagramSocket eventSocket;
 
             // Listener thread only.
             PtpTimebase timebase;
+            PtpWatchdog watchdog;
+            SwitchList &switches;
 
             // Published to other threads; the sequence number (odd while
             // writing) lets readers get a consistent pair without locking.

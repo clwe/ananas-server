@@ -33,7 +33,7 @@ namespace ananas::Server
         for (int i{0}; i < 4; ++i) nanoseconds = nanoseconds << 8 | data[40 + i];
 
         if (seconds >= Constants::PTPMaxSeconds || nanoseconds >= Constants::NSPS) {
-            return {Result::Type::ignored, 0, "invalid timestamp"};
+            return {Result::Type::ignored, 0, "invalid timestamp", {}, true};
         }
 
         Timestamp timestamp{seconds * Constants::NSPS + nanoseconds, localTimeNs};
@@ -55,13 +55,15 @@ namespace ananas::Server
                            && s.domain == identity.domain && s.sourcePort == identity.sourcePort;
                 })
             };
-            if (sync == syncs.end()) return {Result::Type::ignored, 0, "no matching Sync"};
+            if (sync == syncs.end()) return {Result::Type::ignored, 0, "no matching Sync", {}, false};
             timestamp.localTimeNs = sync->localTimeNs;
             // Each Sync has one Follow_Up.
             sync->localTimeNs = 0;
         }
 
-        return handleTimestamp(timestamp);
+        auto result{handleTimestamp(timestamp)};
+        result.timestamp = timestamp;
+        return result;
     }
 
     PtpTimebase::Result PtpTimebase::handleTimestamp(const Timestamp &timestamp)
@@ -71,7 +73,7 @@ namespace ananas::Server
             {
                 current = timestamp;
                 candidateCount = 0;
-                return Result{type, error, nullptr};
+                return Result{type, error, nullptr, {}, false};
             }
         };
 
@@ -105,6 +107,6 @@ namespace ananas::Server
         }
 
         // The first is neither good nor bad.
-        return {hasTimebase ? Result::Type::ignored : Result::Type::nothing, errorNs, nullptr};
+        return {hasTimebase ? Result::Type::ignored : Result::Type::nothing, errorNs, nullptr, {}, false};
     }
 }

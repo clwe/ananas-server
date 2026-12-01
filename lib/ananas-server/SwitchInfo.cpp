@@ -160,6 +160,18 @@ namespace ananas
         }
     }
 
+    bool SwitchList::requestPtpResetByAddress(const juce::String &ip)
+    {
+        const juce::ScopedLock sl{lock};
+
+        for (auto &[id, s]: switches) {
+            if (s.ip != ip || s.username.isEmpty() || s.password.isEmpty()) continue;
+            s.shouldResetPtp = true;
+            return true;
+        }
+        return false;
+    }
+
     bool SwitchList::takePtpResetRequest(const juce::Identifier &id)
     {
         const juce::ScopedLock sl{lock};

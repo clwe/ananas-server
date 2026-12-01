@@ -12,27 +12,39 @@ namespace ananas::Server
         juce::String name;
         // Changes if the system creates the interface anew.
         unsigned int index{0};
+        juce::String subnetMask;
     };
 
     inline bool operator==(const LocalInterface &a, const LocalInterface &b)
     {
-        return a.name == b.name && a.index == b.index;
+        return a.name == b.name && a.index == b.index && a.subnetMask == b.subnetMask;
     }
 
     // Usually one; none if e.g. the Ethernet adapter isn't connected.
     std::vector<LocalInterface> findLocalInterfaces(const juce::String &ip);
 
-    // A network adapter that's connected and set up with an address. The system
-    // only gives it the address while it has a link.
-    struct ConfiguredAdapter
+    // An Ethernet adapter that's connected. The system only gives it its address
+    // while it has a link.
+    struct EthernetAdapter
     {
         // As in the system settings, with the device, e.g. "AX88179A (en13)".
         juce::String name;
         bool hasLink{false};
+        // Set up (manually) with the address.
+        bool hasAddress{false};
     };
 
     // Only on macOS; empty elsewhere.
-    std::vector<ConfiguredAdapter> findConfiguredAdapters(const juce::String &ip);
+    std::vector<EthernetAdapter> findEthernetAdapters(const juce::String &ip);
+
+    // Whether a subnet mask covers another one, e.g. 255.0.0.0 covers
+    // 255.255.0.0.
+    bool coversSubnet(const juce::String &mask, const juce::String &other);
+
+    // What's wrong with the network settings, and what the user can do about
+    // it; empty if nothing is.
+    juce::String describeInterfaceProblem(const std::vector<LocalInterface> &found, const std::vector<EthernetAdapter> &adapters,
+                                          const juce::String &ip, const juce::String &subnetMask);
 
     /**
      * Joins a multicast group on the interface with this address, and sends
@@ -63,9 +75,6 @@ namespace ananas::Server
         static constexpr juce::uint32 CheckIntervalMs{5000};
 
         Action update(const std::vector<LocalInterface> &found, juce::uint32 nowMs);
-
-        // For the user; empty if there's none.
-        [[nodiscard]] juce::String getProblem(const juce::String &ip, const std::vector<ConfiguredAdapter> &adapters) const;
 
     private:
         std::vector<LocalInterface> interfaces;

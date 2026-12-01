@@ -34,7 +34,7 @@ namespace ananas::Server
             stream.sender = new AudioSender(config.socketParams, stream.fifo);
             threads.add(stream.sender);
         }
-        timestampListener = new TimestampListener(Sockets::TimestampListenerSocketParams);
+        timestampListener = new TimestampListener(Sockets::TimestampListenerSocketParams, switches);
         threads.add(timestampListener);
         threads.add(new ClientListener(Sockets::ClientListenerSocketParams, clients, modules));
         threads.add(new AuthorityListener(Sockets::AuthorityListenerSocketParams, authority));
@@ -469,8 +469,10 @@ namespace ananas::Server
     //==============================================================================
 
     Server::TimestampListener::TimestampListener(
-        const Utils::ListenerThreadSocketParams &p
-    ) : AnnouncementListenerThread(p)
+        const Utils::ListenerThreadSocketParams &p,
+        SwitchList &switches
+    ) : AnnouncementListenerThread(p),
+        switches(switches)
     {
     }
 
@@ -555,6 +557,26 @@ namespace ananas::Server
         }
     }
 
+    void Server::TimestampListener::checkForRandomTimes(const PtpTimebase::Result &result)
+    {
+        const auto hasTime{result.timestamp.localTimeNs != 0};
+        // Neither a time nor an impossible one, e.g. an Announce.
+        if (!hasTime && !result.isTimeInvalid) return;
+
+        const auto shouldReset{
+            watchdog.update(hasTime ? std::optional{result.timestamp.ptpTimeNs} : std::nullopt,
+                            hasTime ? result.timestamp.localTimeNs : getSteadyTimeNs())
+        };
+        if (!shouldReset) return;
+
+        std::cerr << senderIP << " sends random PTP times; ";
+        if (switches.requestPtpResetByAddress(senderIP)) {
+            std::cerr << "resetting PTP (" << watchdog.getNumResets() << " of " << PtpWatchdog::MaxResets << ")." << std::endl;
+        } else {
+            std::cerr << "PTP can't be reset: the switch isn't in the list, or has no login." << std::endl;
+        }
+    }
+
     void Server::TimestampListener::handlePacket()
     {
         using Type = PtpTimebase::Result::Type;
@@ -562,6 +584,8 @@ namespace ananas::Server
         const auto hadTimebase{timebase.get().localTimeNs != 0};
         const auto result{timebase.handleGeneral(buffer, numBytesRead, getSteadyTimeNs())};
         const auto errorMs{static_cast<double>(result.errorNs) / 1e6};
+
+        checkForRandomTimes(result);
 
         switch (result.type) {
             case Type::nothing:
@@ -687,8 +711,17 @@ namespace ananas::Server
                     jsonData.getDynamicObject()->setProperty("numbers", "0");
                     response = request(s.ip, s.username, s.password, Constants::SwitchDisablePtpPath, juce::JSON::toString(jsonData), true);
                     switches.handleResponse(s.id, response);
-                    response = request(s.ip, s.username, s.password, Constants::SwitchEnablePtpPath, juce::JSON::toString(jsonData), true);
-                    switches.handleResponse(s.id, response);
+                    // PTP mustn't stay disabled, so try again if this fails.
+                    for (int attempt{0}; attempt < Constants::SwitchEnablePtpAttempts; ++attempt) {
+                        response = request(s.ip, s.username, s.password, Constants::SwitchEnablePtpPath, juce::JSON::toString(jsonData), true);
+                        switches.handleResponse(s.id, response);
+                        // It answers with an empty array.
+                        if (response.isArray()) break;
+                        juce::Thread::sleep(500);
+                    }
+                    if (!response.isArray()) {
+                        std::cerr << "Couldn't enable PTP again on switch " << s.ip << "; please check it." << std::endl;
+                    }
                 } else {
                     jsonData.getDynamicObject()->setProperty("numbers", "0");
                     jsonData.getDynamicObject()->setProperty("once", "");
@@ -757,10 +790,11 @@ namespace ananas::Server
             const auto action{watcher.update(found, juce::Time::getMillisecondCounter())};
 
             const auto newProblem{
-                watcher.getProblem(address, found.empty() ? findConfiguredAdapters(address) : std::vector<ConfiguredAdapter>{})
+                describeInterfaceProblem(found, found.empty() ? findEthernetAdapters(address) : std::vector<EthernetAdapter>{},
+                                         address, Utils::Strings::LocalInterfaceSubnetMask)
             };
             if (newProblem != getProblem()) {
-                std::cout << (newProblem.isEmpty() ? juce::String{"Network interface found"} : newProblem) << "." << std::endl;
+                std::cout << (newProblem.isEmpty() ? juce::String{"The network interface is fine"} : newProblem) << "." << std::endl;
                 const juce::ScopedLock sl{lock};
                 problem = newProblem;
             }

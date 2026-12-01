@@ -54,6 +54,8 @@ namespace ananas
         public:
             // TODO: make the local interface IP an option?
             inline const static juce::StringRef LocalInterfaceIP{"192.168.10.10"};
+            // Modules are 192.168.x.y; x and y come from their MAC address.
+            inline const static juce::StringRef LocalInterfaceSubnetMask{"255.255.0.0"};
 
             static juce::String getInputLabel(const size_t channel)
             {

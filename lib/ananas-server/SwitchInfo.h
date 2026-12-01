@@ -64,6 +64,12 @@ namespace ananas
         void requestPtpReset(const juce::String& id);
 
         /**
+         * Requests a PTP reset for the switch with this address. Returns
+         * whether there's one, with a login.
+         */
+        bool requestPtpResetByAddress(const juce::String &ip);
+
+        /**
          * Returns whether a PTP reset was requested for a switch, and clears
          * the request.
          */

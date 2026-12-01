@@ -13,25 +13,21 @@ public:
     {
         using namespace ananas::Server;
         using Action = LocalInterfaceWatcher::Action;
-        const LocalInterface adapter{"en13", 13}, recreated{"en13", 21}, loopback{"lo0", 1};
+        const LocalInterface adapter{"en13", 13, "255.255.0.0"}, recreated{"en13", 21, "255.255.0.0"}, loopback{"lo0", 1, "255.255.0.0"};
 
         beginTest("Sockets join again when the interface comes back");
         {
             LocalInterfaceWatcher w;
-            expect(w.getProblem("a", {}).isEmpty());
             expect(w.update({adapter}, 1000) == Action::join);
             expect(w.update({adapter}, 1500) == Action::nothing);
             expect(w.update({adapter}, 5999) == Action::nothing);
             // Now and then, in case it failed.
             expect(w.update({adapter}, 6000) == Action::join);
             expect(w.update({adapter}, 6500) == Action::nothing);
-            expect(w.getProblem("a", {}).isEmpty());
 
             expect(w.update({}, 7000) == Action::nothing);
-            expect(w.getProblem("1.2.3.4", {}).contains("1.2.3.4"));
             expect(w.update({}, 60000) == Action::nothing);
             expect(w.update({adapter}, 60500) == Action::renew);
-            expect(w.getProblem("a", {}).isEmpty());
             expect(w.update({adapter}, 61000) == Action::nothing);
 
             // Gone and back between two looks.
@@ -43,7 +39,6 @@ public:
         {
             LocalInterfaceWatcher w;
             expect(w.update({}, 0) == Action::nothing);
-            expect(w.getProblem("a", {}).isNotEmpty());
             expect(w.update({adapter}, 500) == Action::renew);
         }
 
@@ -51,33 +46,63 @@ public:
         {
             LocalInterfaceWatcher w;
             w.update({adapter, loopback}, 0);
-            expect(w.getProblem("a", {}).contains("en13, lo0"));
             expect(w.update({adapter}, 500) == Action::renew);
-            expect(w.getProblem("a", {}).isEmpty());
         }
 
-        beginTest("What the user can do about a missing address");
+        beginTest("What the user can do about it");
         {
-            LocalInterfaceWatcher w;
-            w.update({}, 0);
-            expect(w.getProblem("a", {}).contains("connected?"));
-            expect(w.getProblem("a", {{"en13", false}}).contains("en13 has none"));
-            expect(w.getProblem("a", {{"en12", false}, {"en13", false}}).contains("en12 and en13 have none"));
-            // Another adapter without a link isn't the problem.
-            for (const auto &p: {w.getProblem("a", {{"en12", false}, {"en13", true}}), w.getProblem("a", {{"en13", true}})}) {
-                expect(p.startsWith("Waiting") && !p.contains("en12"));
+            const juce::String ip{"192.168.10.10"}, mask{"255.255.0.0"};
+            const auto describe = [&](const std::vector<LocalInterface> &found, const std::vector<EthernetAdapter> &adapters = {})
+            {
+                return describeInterfaceProblem(found, adapters, ip, mask);
+            };
+
+            expect(describe({adapter}).isEmpty());
+            expect(describe({adapter, loopback}).contains("en13, lo0"));
+
+            // The modules' addresses differ in the third number.
+            for (const auto *wrong: {"255.255.255.0", "255.255.255.255", "255.255.128.0", ""}) {
+                const auto text = describe({{"en13", 13, wrong}});
+                expect(text.startsWith("Speaker positions") && text.contains("en13") && text.endsWith("to 255.255.0.0"), wrong);
             }
-            // An unused adapter without a link doesn't matter.
-            w.update({adapter}, 500);
-            expect(w.getProblem("a", {{"en12", false}, {"en13", true}}).isEmpty());
+            expect(describe({{"en13", 13, "255.0.0.0"}}).isEmpty());
+
+#if JUCE_MAC
+            expect(describe({}).startsWith("No Ethernet link. Please connect"));
+
+            // The link is there, the settings aren't.
+            const auto wrongSettings = describe({}, {{"AX (en13)", true, false}});
+            expect(wrongSettings.startsWith("Please set AX (en13) to IP address 192.168.10.10, subnet mask 255.255.0.0"));
+            // Another one is set up, but isn't in use: set up this one.
+            expect(describe({}, {{"AX (en13)", true, false}, {"Dell (en12)", false, true}}).startsWith("Please set AX (en13) to"));
+            expect(describe({}, {{"AX", true, false}, {"Dell", true, false}}).startsWith("Please set AX or Dell to"));
+
+            // Settled in a moment.
+            expect(describe({}, {{"AX", true, true}, {"Dell", false, true}}).startsWith("Waiting"));
+
+            // No cable: the settings only if they're wrong as well.
+            const auto noCable = describe({}, {{"AX", false, true}, {"Dell", false, false}});
+            expect(noCable.startsWith("No Ethernet link: AX has none") && !noCable.contains("Dell") && !noCable.contains("subnet"));
+            expect(describe({}, {{"AX", false, true}, {"Dell", false, true}}).contains("AX and Dell have none"));
+            const auto neither = describe({}, {{"AX", false, false}});
+            expect(neither.startsWith("No Ethernet link. Please connect") && neither.contains("subnet mask 255.255.0.0"));
+#endif
         }
 
-        beginTest("Adapters that are set up with an address");
+        beginTest("Subnet masks");
         {
-            expect(findConfiguredAdapters("203.0.113.7").empty());
-            expect(findConfiguredAdapters("").empty());
-            // Whatever is set up here: no more than that it can be asked for.
-            for (const auto &a: findConfiguredAdapters("192.168.10.10")) expect(a.name.isNotEmpty());
+            expect(coversSubnet("255.255.0.0", "255.255.0.0"));
+            expect(coversSubnet("255.254.0.0", "255.255.0.0"));
+            expect(!coversSubnet("255.255.255.0", "255.255.0.0"));
+            expect(!coversSubnet("", "255.255.0.0"));
+            expect(!coversSubnet("nonsense", "255.255.0.0"));
+            const auto loopbacks = findLocalInterfaces("127.0.0.1");
+            expect(loopbacks.size() == 1 && loopbacks[0].subnetMask == "255.0.0.0");
+        }
+
+        beginTest("Ethernet adapters");
+        {
+            for (const auto &a: findEthernetAdapters("203.0.113.7")) expect(a.name.isNotEmpty() && !a.hasAddress);
         }
 
         beginTest("An error is reported once");
