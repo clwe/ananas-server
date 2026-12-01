@@ -388,19 +388,18 @@ Positions stay on the server; the firmware never stores or hardcodes them.
       what differs is changed, so an open module drop-down no longer closes
       when a module announces itself.
 
-- [ ] **Survive the network interface going away.** The server binds its
-      sockets to `LocalInterfaceIP` (192.168.10.10) and joins the multicast
-      groups once, at startup. When the USB Ethernet adapter is unplugged and
-      plugged in again while the plugin runs, macOS recreates the interface,
-      the multicast memberships are gone, and modules announcing on the
-      network no longer show up (seen in a test: the switch saw the module,
-      the plugin didn't, until REAPER was restarted). Detect it (e.g. no
-      announcements for a while, or the interface's index changing) and
-      rebind / rejoin; at least tell the user in the network overview that
-      the interface disappeared and the plugin needs reopening. Related: the
-      same address on two interfaces (e.g. an `lo0` alias left over from
-      testing without a network) makes the plugin listen on the wrong one;
-      worth a warning too.
+- [x] **Survive the network interface going away.** When the USB Ethernet adapter was unplugged and
+      plugged in again, macOS forgot the multicast memberships, and modules
+      no longer showed up until REAPER was restarted; the same if REAPER was
+      started without it. `InterfaceMonitor` looks for 192.168.10.10 twice a
+      second: when it comes back (or on another interface), all sockets join
+      their groups again (`LocalInterfaceWatcher`), and every 5 s in any case
+      (does nothing if they're members). The volume bar says if the address
+      is missing, or on several interfaces (e.g. an `lo0` alias left over
+      from testing). Tested on hardware, by pulling the Ethernet cable (macOS
+      removes the address then): sound, volume and positions come back by
+      themselves, also if REAPER was started without it. Not tested:
+      unplugging the adapter itself, and the sender for WFS modules.
 - [ ] Authority announcement: check the received packet size, and guard
       `AuthorityInfo` with a lock (written by the listener thread, read by the UI).
 - [ ] Ananas Server plugin: save and restore its state (switches).

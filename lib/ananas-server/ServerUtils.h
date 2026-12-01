@@ -156,6 +156,11 @@ namespace ananas::Server
         // The inspector gives up a running request when asked to stop, but
         // lets a PTP reset (two requests of up to SwitchInspectorRequestTimeoutS
         // each) finish, so PTP isn't left disabled on the switch.
+        inline static const Utils::ThreadParams InterfaceMonitorThreadParams{
+            "Ananas Interface Monitor",
+            1000
+        };
+
         inline static const Utils::ThreadParams SwitchInspectorThreadParams{
             "Ananas Switch Inspector",
             3000

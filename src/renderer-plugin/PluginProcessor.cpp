@@ -650,6 +650,9 @@ ananas::WFS::VolumeSetup &PluginProcessor::getVolumeSetup()
 
 juce::String PluginProcessor::getVolumeStatus() const
 {
+    // Without it, nothing reaches the modules; that's all there is to say.
+    if (const auto problem{server->getInterfaceProblem()}; problem.isNotEmpty()) return problem;
+
     return ananas::WFS::describeVolumeStatus(server->getModuleList()->getEntries(),
                                              ananas::WFS::Volume::toRegister(volumeSetup.getVolume()));
 }

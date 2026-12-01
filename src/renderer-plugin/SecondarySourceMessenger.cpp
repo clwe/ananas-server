@@ -87,6 +87,11 @@ namespace ananas::WFS
 
     bool SecondarySourceMessenger::sendBundle(const juce::String &moduleIP, const juce::OSCBundle &bundle)
     {
+        // The interface may not have been there at the start.
+        if (socket.getBoundPort() < 0) {
+            socket.bindToPort(Sockets::SecondarySourceMessengerLocalPort, ananas::Utils::Strings::LocalInterfaceIP);
+        }
+
         disconnect();
         if (!connectToSocket(socket, moduleIP, Sockets::SecondarySourceMessengerRemotePort)) {
             std::cerr << "Failed to connect to socket using address " << moduleIP <<

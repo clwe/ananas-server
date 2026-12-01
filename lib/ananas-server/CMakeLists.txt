@@ -7,6 +7,7 @@ add_library(ananas_server
         SwitchInfo.cpp
         HttpRequest.cpp
         ReceiveFrom.cpp
+        LocalInterface.cpp
         PtpTimebase.cpp
 )
 

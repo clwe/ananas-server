@@ -40,6 +40,8 @@ namespace ananas::Server
         threads.add(new AuthorityListener(Sockets::AuthorityListenerSocketParams, authority));
         threads.add(new RebootSender(Sockets::RebootSenderSocketParams, clients));
         threads.add(new SwitchInspector(Threads::SwitchInspectorThreadParams, switches));
+        interfaceMonitor = new InterfaceMonitor(Threads::InterfaceMonitorThreadParams, threads);
+        threads.add(interfaceMonitor);
 
         // The server should listen for change messages sent by all threads.
         for (const auto &t: threads) {
@@ -190,6 +192,11 @@ namespace ananas::Server
         });
     }
 
+    juce::String Server::getInterfaceProblem() const
+    {
+        return interfaceMonitor->getProblem();
+    }
+
     ClientList *Server::getClientList()
     {
         return &clients;
@@ -271,7 +278,7 @@ namespace ananas::Server
                 return false;
             }
 
-            if (!socket.joinMulticast(ip)) {
+            if (!joinMulticastGroup(socket.getRawSocketHandle(), ip, Utils::Strings::LocalInterfaceIP, false)) {
                 std::cerr << getThreadName() << " failed to join multicast group: " << strerror(errno) << std::endl;
                 sendChangeMessage();
                 return false;
@@ -283,6 +290,14 @@ namespace ananas::Server
 
         sendChangeMessage();
         return true;
+    }
+
+    void Server::UDPMulticastThread::joinMulticastGroups(const bool renew)
+    {
+        // Otherwise it's about to connect.
+        if (connected) {
+            joinMulticastGroup(socket.getRawSocketHandle(), ip, Utils::Strings::LocalInterfaceIP, renew);
+        }
     }
 
     //==========================================================================
@@ -420,15 +435,7 @@ namespace ananas::Server
 
         // ...then join the appropriate multicast group on the relevant
         // interface (i.e. a manually-configured ethernet connection).
-        ip_mreq mreq{};
-        mreq.imr_multiaddr.s_addr = inet_addr(ip.toRawUTF8());
-        mreq.imr_interface.s_addr = inet_addr(Utils::Strings::LocalInterfaceIP.text);
-
-        if (setsockopt(
-                socketToOpen.getRawSocketHandle(),
-                IPPROTO_IP,
-                IP_ADD_MEMBERSHIP,
-                &mreq, sizeof (mreq)) < 0) {
+        if (!joinMulticastGroup(socketToOpen.getRawSocketHandle(), ip, Utils::Strings::LocalInterfaceIP, false)) {
             std::cerr << getThreadName() << " failed to add multicast membership: " << strerror(errno) << std::endl;
             return false;
         }
@@ -495,6 +502,14 @@ namespace ananas::Server
         }
 
         return AnnouncementListenerThread::connect();
+    }
+
+    void Server::TimestampListener::joinMulticastGroups(const bool renew)
+    {
+        AnnouncementListenerThread::joinMulticastGroups(renew);
+        if (connected && eventSocket.getBoundPort() != -1) {
+            joinMulticastGroup(eventSocket.getRawSocketHandle(), ip, Utils::Strings::LocalInterfaceIP, renew);
+        }
     }
 
     void Server::TimestampListener::runImpl()
@@ -712,5 +727,51 @@ namespace ananas::Server
                               [this, evenWhenStopping] { return threadShouldExit() && !evenWhenStopping; })
         };
         return response ? juce::JSON::parse(*response) : juce::var{};
+    }
+
+    //==========================================================================
+
+    Server::InterfaceMonitor::InterfaceMonitor(const Utils::ThreadParams &p, const juce::OwnedArray<AnanasThread> &threads)
+        : AnanasThread(p),
+          threads(threads)
+    {
+    }
+
+    bool Server::InterfaceMonitor::connect()
+    {
+        sendChangeMessage();
+        return true;
+    }
+
+    juce::String Server::InterfaceMonitor::getProblem() const
+    {
+        const juce::ScopedLock sl{lock};
+        return problem;
+    }
+
+    void Server::InterfaceMonitor::runImpl()
+    {
+        while (!threadShouldExit()) {
+            const auto action{
+                watcher.update(findLocalInterfaces(Utils::Strings::LocalInterfaceIP), juce::Time::getMillisecondCounter())
+            };
+
+            const auto newProblem{watcher.getProblem(Utils::Strings::LocalInterfaceIP)};
+            if (newProblem != getProblem()) {
+                std::cout << (newProblem.isEmpty() ? juce::String{"Network interface found"} : newProblem) << "." << std::endl;
+                const juce::ScopedLock sl{lock};
+                problem = newProblem;
+            }
+
+            if (action != LocalInterfaceWatcher::Action::nothing) {
+                for (auto *t: threads) {
+                    if (auto *udp{dynamic_cast<UDPMulticastThread *>(t)}) {
+                        udp->joinMulticastGroups(action == LocalInterfaceWatcher::Action::renew);
+                    }
+                }
+            }
+
+            wait(IntervalMs);
+        }
     }
 }

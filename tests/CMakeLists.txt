@@ -26,6 +26,7 @@ target_sources(ananas_tests
         SwitchListTests.cpp
         HttpRequestTests.cpp
         ReceiveFromTests.cpp
+        LocalInterfaceTests.cpp
         PtpTimebaseTests.cpp
         ValueTreeUtilsTests.cpp
         AmbisonicEncoderTests.cpp

@@ -8,6 +8,7 @@
 #include "SwitchInfo.h"
 #include "Fifo.h"
 #include "Packet.h"
+#include "LocalInterface.h"
 #include "PtpTimebase.h"
 
 namespace ananas::Server
@@ -77,6 +78,10 @@ namespace ananas::Server
 
         [[nodiscard]] bool isConnected() const;
 
+        // What's wrong with the network interface, for the user; empty if
+        // nothing is.
+        [[nodiscard]] juce::String getInterfaceProblem() const;
+
         ClientList *getClientList();
 
         ModuleList *getModuleList();
@@ -106,7 +111,7 @@ namespace ananas::Server
             virtual void runImpl() = 0;
 
             int timeoutMs{0};
-            bool connected{false};
+            std::atomic<bool> connected{false};
         };
 
         //======================================================================
@@ -119,6 +124,9 @@ namespace ananas::Server
             ~UDPMulticastThread() override;
 
             bool connect() override;
+
+            // Safe to call from another thread.
+            virtual void joinMulticastGroups(bool renew);
 
         protected:
             void runImpl() override = 0;
@@ -213,6 +221,8 @@ namespace ananas::Server
 
             // Works without Syncs if their port can't be opened.
             bool connect() override;
+
+            void joinMulticastGroups(bool renew) override;
 
             /**
              * @return true (once) if the PTP time base has changed since the
@@ -332,6 +342,35 @@ namespace ananas::Server
 
         //======================================================================
 
+        /**
+         * Keeps the sockets of all threads in their multicast groups when the
+         * network interface goes away and comes back.
+         */
+        class InterfaceMonitor final : public AnanasThread
+        {
+        public:
+            InterfaceMonitor(const Utils::ThreadParams &p, const juce::OwnedArray<AnanasThread> &threads);
+
+            bool connect() override;
+
+            [[nodiscard]] juce::String getProblem() const;
+
+        protected:
+            void runImpl() override;
+
+        private:
+            static constexpr int IntervalMs{500};
+
+            const juce::OwnedArray<AnanasThread> &threads;
+            LocalInterfaceWatcher watcher;
+            mutable juce::CriticalSection lock;
+            juce::String problem;
+
+            JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(InterfaceMonitor);
+        };
+
+        //======================================================================
+
         struct AudioStream
         {
             explicit AudioStream(const StreamConfig &c) : config(c), fifo(static_cast<uint8_t>(c.numChannels)) {}
@@ -365,6 +404,7 @@ namespace ananas::Server
         ClientList clients;
         ModuleList modules;
         AuthorityInfo authority;
+        InterfaceMonitor *interfaceMonitor{nullptr};
         juce::OwnedArray<AnanasThread> threads;
     };
 }
