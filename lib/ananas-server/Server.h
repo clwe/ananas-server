@@ -316,6 +316,9 @@ namespace ananas::Server
             // (which crashed the host on quit), unless a PTP reset is running.
             void exitSignalSent() override;
 
+            // Until curl has ended, so it doesn't stay behind as a zombie.
+            void waitForCurl();
+
             SwitchList &switches;
             juce::ChildProcess curl;
             int curlTimeoutS{0};

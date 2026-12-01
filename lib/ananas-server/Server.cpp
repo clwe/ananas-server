@@ -657,7 +657,8 @@ namespace ananas::Server
     void Server::SwitchInspector::exitSignalSent()
     {
         const juce::ScopedLock sl{curlLock};
-        if (!isResettingPtp) {
+        // Not once it has been waited for: its process ID may be in use again.
+        if (!isResettingPtp && curl.isRunning()) {
             curl.kill();
         }
     }
@@ -748,6 +749,24 @@ namespace ananas::Server
 
         // Returns early if exitSignalSent() kills curl.
         const auto response{curl.readAllProcessOutput()};
+        waitForCurl();
         return juce::JSON::parse(response);
+    }
+
+    void Server::SwitchInspector::waitForCurl()
+    {
+        // isRunning() waits for the process if it has finished; JUCE doesn't
+        // do that by itself. Without it, every request would leave a zombie,
+        // until the user's process limit is reached and nothing can be
+        // started any more. curl has closed its output, so it's about to end
+        // (at the latest after its own timeout).
+        while (true) {
+            {
+                const juce::ScopedLock sl{curlLock};
+                if (!curl.isRunning()) return;
+            }
+            // Not wait(), which returns at once when the thread is stopping.
+            sleep(1);
+        }
     }
 }
