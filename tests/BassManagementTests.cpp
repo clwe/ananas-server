@@ -46,15 +46,19 @@ public:
 
         beginTest("Gain per sub: its share of the mains, level, master, and limit");
         {
+            // The constant in the firmware's generated decoder (order 4).
+            expectWithinAbsoluteError(BassManagement::getDecoderGainOfW(4), .07640345f, 1e-6f);
+            const auto w = BassManagement::getDecoderGainOfW(Constants::AmbisonicOrder);
+
             BassManagement b;
-            expectWithinAbsoluteError(b.getSubGain(22, 2), 11.f, 1e-5f);
+            expectWithinAbsoluteError(b.getSubGain(22, 2), 11.f * w, 1e-5f);
             expectWithinAbsoluteError(b.getSubGain(0, 2), 1.f, 1e-5f);
-            expectWithinAbsoluteError(b.getSubGain(100, 1), 16.f, 1e-5f);
+            expectWithinAbsoluteError(b.getSubGain(1000, 1), 16.f, 1e-5f);
             b.masterLevelDb = -20.f;
             expectWithinAbsoluteError(b.getMainGain(), .1f, 1e-5f);
-            expectWithinAbsoluteError(b.getSubGain(22, 2), 1.1f, 1e-5f);
+            expectWithinAbsoluteError(b.getSubGain(22, 2), 1.1f * w, 1e-5f);
             b.subLevelDb = -20.f;
-            expectWithinAbsoluteError(b.getSubGain(22, 2), .11f, 1e-5f);
+            expectWithinAbsoluteError(b.getSubGain(22, 2), .11f * w, 1e-5f);
         }
 
         beginTest("A sub on protocol 2 gets its role, gain and lowpass; the mains the highpass");
@@ -64,7 +68,7 @@ public:
             b.masterLevelDb = -20.f;
             const auto outputs = RenderLayout::compute(layout, {module("a", 2)}, b).moduleOutputs.at("a");
             expect(outputs[3].role == SpeakerRole::subwoofer);
-            expectWithinAbsoluteError(outputs[3].gain, .3f, 1e-5f);
+            expectWithinAbsoluteError(outputs[3].gain, .3f * BassManagement::getDecoderGainOfW(Constants::AmbisonicOrder), 1e-5f);
             expectWithinAbsoluteError(outputs[3].crossoverHz, 80.f, 1e-5f);
             expect(outputs[0].role == SpeakerRole::fullRange);
             expectWithinAbsoluteError(outputs[0].gain, .1f, 1e-5f);
@@ -97,12 +101,12 @@ public:
                                        speaker(2.f, "b", 0, false), speaker(3.f, "b", 1, false),
                                        speaker(4.f, "a", 2, true), speaker(5.f, "b", 2, true)});
             const auto r = RenderLayout::compute(two, {module("a", 2), module("b", 2)});
-            expectWithinAbsoluteError(r.moduleOutputs.at("a")[2].gain, 2.f, 1e-5f);
+            expectWithinAbsoluteError(r.moduleOutputs.at("a")[2].gain, 2.f * BassManagement::getDecoderGainOfW(Constants::AmbisonicOrder), 1e-5f);
             expectEquals(static_cast<int>(r.getSpeakers(Type::ambisonicsModule).size()), 6);
 
             // The other sub's module is gone: same gain.
             const auto one = RenderLayout::compute(two, {module("a", 2), module("b", 2, Type::ambisonicsModule, false)});
-            expectWithinAbsoluteError(one.moduleOutputs.at("a")[2].gain, 2.f, 1e-5f);
+            expectWithinAbsoluteError(one.moduleOutputs.at("a")[2].gain, 2.f * BassManagement::getDecoderGainOfW(Constants::AmbisonicOrder), 1e-5f);
         }
 
         beginTest("A sub warns on modules that play it full-range");

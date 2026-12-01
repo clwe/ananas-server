@@ -56,9 +56,24 @@ namespace ananas::WFS
     float BassManagement::getSubGain(const int numMains, const int numSubs) const
     {
         const auto share = numMains > 0 && numSubs > 0
-                               ? static_cast<float>(numMains) / static_cast<float>(numSubs)
+                               ? getDecoderGainOfW(Constants::AmbisonicOrder)
+                                 * static_cast<float>(numMains) / static_cast<float>(numSubs)
                                : 1.f;
         return juce::jmin(MaxOutputGain, share * juce::Decibels::decibelsToGain(subLevelDb) * getMainGain());
+    }
+
+    float BassManagement::getDecoderGainOfW(const int order)
+    {
+        const auto x = std::cos(juce::degreesToRadians(137.9 / (order + 1.51)));
+        // Sum of (2l + 1) P_l(x); P_0 = 1, so the weight of degree 0 is 1 / sum.
+        auto previous = 1., current = x, sum = 1.;
+        for (int l = 1; l <= order; ++l) {
+            sum += (2 * l + 1) * current;
+            const auto next = ((2 * l + 1) * x * current - l * previous) / (l + 1);
+            previous = current;
+            current = next;
+        }
+        return static_cast<float>(1. / sum);
     }
 
     float BassManagement::getMainGain() const

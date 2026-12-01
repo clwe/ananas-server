@@ -58,14 +58,21 @@ namespace ananas::WFS
         BassFilterModel filterModel = BassFilterModel::linkwitzRiley4;
 
         /**
-         * Linear gain of each sub, master level included. The decode isn't
-         * normalised by the number of speakers, and the bass of the full-range
-         * speakers adds up coherently, so each sub makes up for its share of
-         * them. Limited to what the modules accept.
+         * Linear gain of each sub, master level included: what makes the subs
+         * together as loud as the full-range speakers' bass. Those get W with
+         * getDecoderGainOfW(), and add up coherently. Limited to what the
+         * modules accept.
          */
         [[nodiscard]] float getSubGain(int numMains, int numSubs) const;
 
         [[nodiscard]] float getMainGain() const;
+
+        /**
+         * How much of W the modules' decoder feeds each full-range speaker:
+         * the max-rE weight of degree 0, normalised so that the weights add up
+         * to 1 in the source's direction (wre in the firmware's faust/ylm.lib).
+         */
+        static float getDecoderGainOfW(int order);
     };
 
     bool operator==(const BassManagement &a, const BassManagement &b);

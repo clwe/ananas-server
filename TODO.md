@@ -289,8 +289,8 @@ Positions stay on the server; the firmware never stores or hardcodes them.
       Speaker protocol 3 (server side written, firmware not yet): the server
       sends the lowpassed W as an extra channel (`BassFilter`), with
       selectable filter models and the highpass on the Ambisonic channels.
-      Open: the sub gain (full-range speakers / subs) is a rough guide,
-      to be checked by measurement; WFS subs.
+      Open: the sub gain (full-range speakers / subs, times the decoder's
+      gain of W) is calculated, to be checked by measurement; WFS subs.
 - [ ] **Decoder for irregular layouts.** With arbitrary speaker layouts (see
       "Speaker layouts"), the firmware's sampling decoder may need to be
       replaced or complemented, e.g. by AllRAD.

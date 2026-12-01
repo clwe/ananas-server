@@ -473,8 +473,8 @@ namespace ananas::WFS::UI
                        "With subwoofers: their lowpass, and the highpass of the full-range speakers (20 to 500 Hz). "
                        "Ambisonics modules only.");
         setUpBassField(subLevelLabel, subLevelField, "Sub level (dB)",
-                       "Added to the subwoofers' computed gain (number of full-range speakers / number of "
-                       "subwoofers; 16 at most in total).");
+                       "Added to the subwoofers' computed gain, which makes them together as loud as the "
+                       "full-range speakers' bass (16 at most in total).");
         setUpBassField(masterLevelLabel, masterLevelField, "Headroom (dB)",
                        "With subwoofers: attenuates all Ambisonics speakers, full-range and subwoofers alike (0 or "
                        "negative), so the subwoofers' gain doesn't make them clip.");
