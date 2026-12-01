@@ -49,6 +49,17 @@ namespace ananas::WFS
         sendChangeMessage();
     }
 
+    void CustomLayout::setListenerHeight(const float metres)
+    {
+        if (!std::isfinite(metres)) return;
+
+        const auto limited = juce::jlimit(-Constants::MaxPositionMetres, Constants::MaxPositionMetres, metres);
+        if (juce::exactlyEqual(limited, layout.getListenerHeight())) return;
+
+        layout.setListenerHeight(limited);
+        sendChangeMessage();
+    }
+
     int CustomLayout::addSpeaker(const Speaker &speaker)
     {
         auto speakers = layout.getSpeakers();
@@ -136,6 +147,7 @@ namespace ananas::WFS
     {
         juce::ValueTree tree(Identifiers::CustomLayoutTreeType);
         tree.setProperty(Identifiers::MaxVolumePropertyID, layout.getMaxVolumeDb(), nullptr);
+        tree.setProperty(Identifiers::ListenerHeightPropertyID, layout.getListenerHeight(), nullptr);
         const auto &speakers = layout.getSpeakers();
 
         for (size_t i = 0; i < speakers.size(); ++i) {
@@ -162,6 +174,7 @@ namespace ananas::WFS
         if (!tree.hasType(Identifiers::CustomLayoutTreeType)) return;
 
         setMaxVolumeDb(tree.getProperty(Identifiers::MaxVolumePropertyID, 0.f));
+        setListenerHeight(tree.getProperty(Identifiers::ListenerHeightPropertyID, 0.f));
 
         // Ordered by their index property, not by their order in the tree.
         std::vector<std::pair<int, Speaker>> indexed;

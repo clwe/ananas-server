@@ -1,5 +1,6 @@
 #include "LayoutFile.h"
 #include "Volume.h"
+#include "WFSUtils.h"
 
 namespace ananas::WFS::LayoutFile
 {
@@ -55,6 +56,9 @@ namespace ananas::WFS::LayoutFile
         if (layout.getMaxVolumeDb() < Volume::MaxDb) {
             file->setProperty("maxVolumeDb", rounded(layout.getMaxVolumeDb()));
         }
+        if (!juce::exactlyEqual(layout.getListenerHeight(), 0.f)) {
+            file->setProperty("listenerHeight", rounded(layout.getListenerHeight()));
+        }
         file->setProperty("speakers", speakers);
 
         return juce::JSON::toString(juce::var{file});
@@ -107,6 +111,17 @@ namespace ananas::WFS::LayoutFile
             } else {
                 // Not loaded at all, rather than without its limit.
                 result.errors.add("\"maxVolumeDb\" has to be a number between " + juce::String{Volume::MutedDb, 3} + " and 0.");
+            }
+        }
+
+        if (file.hasProperty("listenerHeight")) {
+            const auto height = file["listenerHeight"];
+            if (isNumber(height) && std::abs(static_cast<float>(height)) <= Constants::MaxPositionMetres) {
+                result.listenerHeight = static_cast<float>(height);
+            } else {
+                result.errors.add("\"listenerHeight\" has to be a number between "
+                                  + juce::String{-Constants::MaxPositionMetres} + " and "
+                                  + juce::String{Constants::MaxPositionMetres} + ".");
             }
         }
 

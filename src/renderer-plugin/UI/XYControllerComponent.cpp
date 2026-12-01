@@ -406,7 +406,7 @@ namespace ananas::WFS::UI
         const auto metres{xy->valueToMetres(value, isListener())};
         setTooltip((isListener() ? juce::String{"Listener "} : juce::String{}) +
                    "(" + juce::String{metres.x, 3} + " m, " + juce::String{metres.y, 3} + " m)" +
-                   (isListener() ? juce::String{} : ", height " + juce::String{height, 2} + " m (Alt-drag to change)") +
+                   (isListener() ? juce::String{} : ", " + juce::String{height, 2} + " m above the ears (Alt-drag to change)") +
                    (dimmed ? juce::String{"\nNot rendered by all modules"} : juce::String{}));
     }
 

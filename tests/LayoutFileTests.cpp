@@ -39,6 +39,25 @@ public:
             expect(result.speakers == layout.getSpeakers());
         }
 
+        beginTest("Listener height");
+        {
+            auto layout = makeLayout({{{0.f, 1.f}, "a", 0, 2.f}});
+            expect(!LayoutFile::toJson(layout).contains("listenerHeight"));
+            expectEquals(LayoutFile::fromJson(LayoutFile::toJson(layout)).listenerHeight, 0.f);
+
+            layout.setListenerHeight(1.2f);
+            const auto result = LayoutFile::fromJson(LayoutFile::toJson(layout));
+            expect(result.wasLoaded());
+            expectWithinAbsoluteError(result.listenerHeight, 1.2f, 1e-5f);
+            // z stays as it was measured.
+            expect(result.speakers == layout.getSpeakers());
+
+            for (const auto *bad: {"\"high\"", "11", "-11", "null"}) {
+                expect(!LayoutFile::fromJson(juce::String{R"({"format": "ananas-speaker-layout", "version": 1, "speakers": [], "listenerHeight": )"}
+                                             + bad + "}").wasLoaded(), bad);
+            }
+        }
+
         beginTest("The file has the file-wide settings, and readable numbers");
         {
             const auto json = LayoutFile::toJson(makeLayout({{{.2f, 0.f}, {}, -1}}));

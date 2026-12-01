@@ -46,6 +46,31 @@ public:
             expect(speakersOf(layout).empty());
         }
 
+        beginTest("Listener height: limited, saved, and announced when it changes");
+        {
+            CustomLayout layout;
+            ChangeCounter counter{layout};
+            layout.setListenerHeight(1.2f);
+            expectEquals(counter.deliver(), 1);
+            layout.setListenerHeight(1.2f);
+            layout.setListenerHeight(NAN);
+            expectEquals(counter.deliver(), 1);
+            expectEquals(layout.getLayout().getListenerHeight(), 1.2f);
+
+            CustomLayout restored;
+            restored.fromValueTree(layout.toValueTree());
+            expectEquals(restored.getLayout().getListenerHeight(), 1.2f);
+            // Projects without one: 0, not what was set before.
+            restored.fromValueTree(juce::ValueTree{ananas::WFS::Identifiers::CustomLayoutTreeType});
+            expectEquals(restored.getLayout().getListenerHeight(), 0.f);
+
+            layout.setListenerHeight(50.f);
+            expectEquals(layout.getLayout().getListenerHeight(), 10.f);
+            // Editing speakers keeps it.
+            layout.addSpeaker();
+            expectEquals(layout.getLayout().getListenerHeight(), 10.f);
+        }
+
         beginTest("Add, edit and remove speakers");
         {
             CustomLayout layout;

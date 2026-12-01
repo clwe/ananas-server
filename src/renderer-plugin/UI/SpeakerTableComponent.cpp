@@ -331,7 +331,7 @@ namespace ananas::WFS::UI
                                                  std::function<void(LayoutMode)> onLayoutModeSelectedCallback,
                                                  std::function<void()> onConvertToCustomLayoutCallback,
                                                  std::function<const SpeakerLayout &()> getLayoutToSaveCallback,
-                                                 std::function<void(std::vector<Speaker>, std::optional<float>)> onLayoutLoadedCallback,
+                                                 std::function<void(std::vector<Speaker>, std::optional<float>, float)> onLayoutLoadedCallback,
                                                  std::function<juce::Point<float>()> getListenerPositionCallback)
         : customLayout(customLayoutRef),
           sourceAreaSetup(sourceAreaSetupRef),
@@ -517,6 +517,27 @@ namespace ananas::WFS::UI
         addAndMakeVisible(maxVolumeLabel);
         addAndMakeVisible(maxVolumeField);
 
+        listenerHeightLabel.setText("Ear height (m)", juce::dontSendNotification);
+        listenerHeightLabel.setJustificationType(juce::Justification::centredRight);
+        listenerHeightField.setInputRestrictions(7, "-.0123456789");
+        listenerHeightField.setJustification(juce::Justification::centredRight);
+        const auto setListenerHeight = [this]
+        {
+            if (listenerHeightField.isEnabled() && listenerHeightField.getText().containsAnyOf("0123456789")) {
+                customLayout.setListenerHeight(listenerHeightField.getText().getFloatValue());
+            }
+            triggerAsyncUpdate();
+        };
+        listenerHeightField.onReturnKey = setListenerHeight;
+        listenerHeightField.onFocusLost = setListenerHeight;
+        for (auto *c: std::initializer_list<juce::SettableTooltipClient *>{&listenerHeightLabel, &listenerHeightField}) {
+            c->setTooltip("Height of the listener's ears, measured from where the speakers' z is: e.g. 1.2 if z is "
+                          "measured from the floor, 0 if from the ears. For Ambisonics (directions and delays); source "
+                          "heights are relative to the ears. Part of the custom layout and its file.");
+        }
+        addAndMakeVisible(listenerHeightLabel);
+        addAndMakeVisible(listenerHeightField);
+
         highpassMainsButton.setButtonText("Highpass full-range");
         highpassMainsButton.setTooltip("Without it, full-range speakers and subwoofers partly cancel around the "
                                        "crossover.");
@@ -614,6 +635,8 @@ namespace ananas::WFS::UI
         subLevelField.setBounds(levels.removeFromLeft(55).reduced(2));
         masterLevelLabel.setBounds(levels.removeFromLeft(105));
         masterLevelField.setBounds(levels.removeFromLeft(55).reduced(2));
+        listenerHeightField.setBounds(levels.removeFromRight(55).reduced(2));
+        listenerHeightLabel.setBounds(levels);
         auto area = right.removeFromBottom(30);
         right.removeFromBottom(5);
         auto testRow = right.removeFromTop(26);
@@ -867,6 +890,12 @@ namespace ananas::WFS::UI
         showNumber(crossoverField, bassManagementNode[Identifiers::BassCrossoverPropertyID]);
         showNumber(subLevelField, bassManagementNode[Identifiers::BassSubLevelPropertyID]);
         showNumber(maxVolumeField, customLayout.getLayout().getMaxVolumeDb());
+        // The linear array's speakers are all at the listener's height.
+        listenerHeightField.setEnabled(isCustom);
+        if (!listenerHeightField.hasKeyboardFocus(true)) {
+            listenerHeightField.setText(juce::String{static_cast<float>(speakerLayoutNode[Identifiers::ListenerHeightPropertyID]), 2},
+                                        juce::dontSendNotification);
+        }
         showNumber(masterLevelField, bassManagementNode[Identifiers::BassMasterLevelPropertyID]);
         filterModelSelector.setSelectedId(
             static_cast<int>(bassFilterModelFromString(bassManagementNode[Identifiers::BassFilterModelPropertyID].toString())) + 1,
@@ -1061,10 +1090,10 @@ namespace ananas::WFS::UI
         confirmReplacingCustomLayout(
             "The custom layout's speakers will be replaced by those in " + fileName + ".",
             [safeThis = juce::Component::SafePointer{this}, speakers = std::move(result.speakers),
-                maxVolumeDb = result.maxVolumeDb, warnings = result.warnings, fileName]
+                maxVolumeDb = result.maxVolumeDb, listenerHeight = result.listenerHeight, warnings = result.warnings, fileName]
             {
                 if (safeThis == nullptr || !safeThis->onLayoutLoaded) return;
-                safeThis->onLayoutLoaded(speakers, maxVolumeDb);
+                safeThis->onLayoutLoaded(speakers, maxVolumeDb, listenerHeight);
 
                 if (!warnings.isEmpty()) {
                     juce::AlertWindow::showAsync(juce::MessageBoxOptions::makeOptionsOk(

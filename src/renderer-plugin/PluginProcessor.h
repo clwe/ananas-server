@@ -108,8 +108,10 @@ public:
     void convertToCustomLayout();
 
     // Replaces the custom layout's speakers, e.g. with a loaded file, and
-    // switches to it. Without a limit of the volume, it stays as it is.
-    void loadCustomLayout(std::vector<ananas::WFS::Speaker> speakers, std::optional<float> maxVolumeDb = {});
+    // switches to it. Without a limit of the volume, it stays as it is; the
+    // listener's height doesn't, as it only makes sense with these speakers.
+    void loadCustomLayout(std::vector<ananas::WFS::Speaker> speakers, std::optional<float> maxVolumeDb = {},
+                          float listenerHeight = 0.f);
 
     // The speakers the renderers use now, from either layout.
     [[nodiscard]] const ananas::WFS::SpeakerLayout &getSpeakerLayout() const;

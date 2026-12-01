@@ -398,11 +398,13 @@ void PluginProcessor::convertToCustomLayout()
     loadCustomLayout(generateLinearArray().layout.getSpeakers());
 }
 
-void PluginProcessor::loadCustomLayout(std::vector<ananas::WFS::Speaker> speakers, const std::optional<float> maxVolumeDb)
+void PluginProcessor::loadCustomLayout(std::vector<ananas::WFS::Speaker> speakers, const std::optional<float> maxVolumeDb,
+                                       const float listenerHeight)
 {
     // The index of the tested speaker may mean another one afterwards.
     stopSpeakerTest();
     if (maxVolumeDb) customLayout.setMaxVolumeDb(*maxVolumeDb);
+    customLayout.setListenerHeight(listenerHeight);
     customLayout.setSpeakers(std::move(speakers));
     setLayoutMode(ananas::WFS::LayoutMode::custom);
     // setLayoutMode only updates if the mode changes.
@@ -533,6 +535,8 @@ void PluginProcessor::updateRenderLayout()
     speakerLayoutTree.setProperty(ananas::WFS::Identifiers::SpeakerLayoutModuleProblemsPropertyID,
                                   speakerLayoutMirror[ananas::WFS::Identifiers::SpeakerLayoutModuleProblemsPropertyID],
                                   nullptr);
+
+    speakerLayoutTree.setProperty(ananas::WFS::Identifiers::ListenerHeightPropertyID, speakers.getListenerHeight(), nullptr);
 
     // Slots only exist in a linear array: a custom layout gets no slot
     // selectors.

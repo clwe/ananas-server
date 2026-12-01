@@ -55,7 +55,7 @@ struct Speaker
     juce::Point<float> position;   // metres, array frame
     juce::String moduleIp;         // empty: no module drives this speaker
     int output = -1;               // output index on that module
-    float z = 0.f;                 // metres above the listening plane
+    float z = 0.f;                 // height in metres; see SpeakerLayout::getListenerHeight()
     Direction facing;              // where the speaker points
     SpeakerRole role = SpeakerRole::fullRange;
 };
@@ -82,9 +82,15 @@ public:
     [[nodiscard]] float getMaxVolumeDb() const { return maxVolumeDb; }
     void setMaxVolumeDb(float dB) { maxVolumeDb = dB; }
 
+    // The height of the listener's ears, in metres, measured from where the
+    // speakers' z is: e.g. 1.2 if z is measured from the floor.
+    [[nodiscard]] float getListenerHeight() const { return listenerHeight; }
+    void setListenerHeight(float metres) { listenerHeight = metres; }
+
 private:
     std::vector<Speaker> speakers;
     float maxVolumeDb = 0.f;
+    float listenerHeight = 0.f;
 };
 
 }

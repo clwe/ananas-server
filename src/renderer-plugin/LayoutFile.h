@@ -27,6 +27,8 @@ namespace ananas::WFS
      * optional. A speaker without "module" isn't driven by any module.
      * "maxVolumeDb" (file-wide, optional, default 0) limits the modules'
      * hardware volume.
+     * "listenerHeight" (file-wide, optional, default 0) is the height of the
+     * listener's ears, measured from where "z" is.
      * Unknown fields are ignored, so newer files with extra fields still
      * load.
      */
@@ -44,6 +46,9 @@ namespace ananas::WFS
             std::vector<Speaker> speakers;
             // Nothing if the format can't state it (IEM).
             std::optional<float> maxVolumeDb;
+            // 0 if the file doesn't state it; in IEM layouts, directions are
+            // seen from the listener.
+            float listenerHeight = 0.f;
             // Why the file can't be loaded; empty if it can.
             juce::StringArray errors;
             // Loaded, but worth knowing, e.g. fields that are ignored.

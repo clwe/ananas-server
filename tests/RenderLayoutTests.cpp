@@ -138,6 +138,23 @@ public:
                    == std::vector<juce::Point<float>>{{1.f, -2.f}, {-1.f, -2.f}, {}});
         }
 
+        beginTest("Heights are relative to the listener's ears");
+        {
+            ananas::WFS::SpeakerLayout room;
+            room.setSpeakers({{{0.f, 2.f}, "ambi", 0, .4f}, {{0.f, 0.f}, "ambi", 1, 2.4f}});
+            room.setListenerHeight(1.2f);
+            const auto layout = ananas::WFS::RenderLayout::compute(room, {makeModule("ambi", 0, 3, 9, ambisonics).entry});
+            const auto &outputs = layout.moduleOutputs.at("ambi");
+            expectWithinAbsoluteError(outputs[0].z, -.8f, 1e-5f);
+            expectWithinAbsoluteError(outputs[1].z, 1.2f, 1e-5f);
+            // Unused outputs stay at the origin.
+            expect(outputs[2] == ananas::WFS::OutputGeometry{});
+            // The same as a layout measured from the ears.
+            const auto fromEars = computeCustom({{{0.f, 2.f}, "ambi", 0, .4f - 1.2f}, {{0.f, 0.f}, "ambi", 1, 2.4f - 1.2f}},
+                                                {makeModule("ambi", 0, 3, 9, ambisonics).entry});
+            expect(outputs == fromEars.moduleOutputs.at("ambi"));
+        }
+
         beginTest("Position limits by speaker protocol");
         {
             auto legacy = makeModule("legacy", 0, 2).entry;

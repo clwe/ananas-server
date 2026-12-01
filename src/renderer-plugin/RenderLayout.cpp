@@ -50,7 +50,9 @@ namespace ananas::WFS
             const auto numOutputs = static_cast<int>(outputs.size());
             if (s.output < 0 || s.output >= numOutputs) continue;
 
-            outputs[static_cast<size_t>(s.output)] = {s.position, s.z, s.facing, true, 1.f, s.role};
+            outputs[static_cast<size_t>(s.output)] = {
+                s.position, s.z - speakerLayout.getListenerHeight(), s.facing, true, 1.f, s.role
+            };
             const auto &module = *modulesByIp[s.moduleIp];
             layout.assignedModuleTypes[s.moduleIp] = module.info.firmwareType;
 

@@ -41,9 +41,10 @@ PluginEditor::PluginEditor(PluginProcessor &p)
           {
               return getProcessor().getSpeakerLayout();
           },
-          [this](std::vector<ananas::WFS::Speaker> speakers, const std::optional<float> maxVolumeDb)
+          [this](std::vector<ananas::WFS::Speaker> speakers, const std::optional<float> maxVolumeDb,
+                 const float listenerHeight)
           {
-              getProcessor().loadCustomLayout(std::move(speakers), maxVolumeDb);
+              getProcessor().loadCustomLayout(std::move(speakers), maxVolumeDb, listenerHeight);
           },
           [this]
           {

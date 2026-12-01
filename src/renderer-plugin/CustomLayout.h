@@ -46,6 +46,10 @@ namespace ananas::WFS
         // that aren't numbers.
         void setMaxVolumeDb(float dB);
 
+        // The height of the listener's ears, in metres (see SpeakerLayout);
+        // limited to what positions are. Ignores values that aren't numbers.
+        void setListenerHeight(float metres);
+
         // Appends a speaker; returns its index.
         int addSpeaker(const Speaker &speaker = {});
 

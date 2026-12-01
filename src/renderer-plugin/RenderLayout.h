@@ -18,6 +18,7 @@ namespace ananas::WFS
     struct OutputGeometry
     {
         juce::Point<float> position;
+        // Above the listener's ears.
         float z = 0.f;
         Direction facing;
         // Whether a speaker in the layout uses this output; unused outputs

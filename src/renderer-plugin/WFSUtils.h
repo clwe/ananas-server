@@ -251,6 +251,9 @@ namespace ananas::WFS
         inline static const juce::Identifier CustomLayoutTreeType{"CustomLayout"};
         // The limit of the hardware volume, in dB, of the custom layout.
         inline static const juce::Identifier MaxVolumePropertyID{"maxVolumeDb"};
+        // The height of the listener's ears, in metres, in the custom layout
+        // and in the mirror of the one in use.
+        inline static const juce::Identifier ListenerHeightPropertyID{"listenerHeight"};
         // Which layout the renderers use: the linear array or the custom one.
         inline static const juce::Identifier LayoutTreeType{"Layout"};
         inline static const juce::Identifier LayoutModePropertyID{"mode"};
