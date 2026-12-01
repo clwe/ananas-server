@@ -22,6 +22,18 @@ namespace ananas::Server
     // Usually one; none if e.g. the Ethernet adapter isn't connected.
     std::vector<LocalInterface> findLocalInterfaces(const juce::String &ip);
 
+    // A network adapter that's connected and set up with an address. The system
+    // only gives it the address while it has a link.
+    struct ConfiguredAdapter
+    {
+        // As in the system settings, with the device, e.g. "AX88179A (en13)".
+        juce::String name;
+        bool hasLink{false};
+    };
+
+    // Only on macOS; empty elsewhere.
+    std::vector<ConfiguredAdapter> findConfiguredAdapters(const juce::String &ip);
+
     /**
      * Joins a multicast group on the interface with this address, and sends
      * multicasts there. Does nothing if the socket is in the group.
@@ -53,7 +65,7 @@ namespace ananas::Server
         Action update(const std::vector<LocalInterface> &found, juce::uint32 nowMs);
 
         // For the user; empty if there's none.
-        [[nodiscard]] juce::String getProblem(const juce::String &ip) const;
+        [[nodiscard]] juce::String getProblem(const juce::String &ip, const std::vector<ConfiguredAdapter> &adapters) const;
 
     private:
         std::vector<LocalInterface> interfaces;

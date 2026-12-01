@@ -28,3 +28,7 @@ target_link_libraries(ananas_server
         ananas_utilities
         $<$<PLATFORM_ID:Linux>:atomic>
 )
+
+if (APPLE)
+    target_link_libraries(ananas_server PUBLIC "-framework SystemConfiguration")
+endif ()

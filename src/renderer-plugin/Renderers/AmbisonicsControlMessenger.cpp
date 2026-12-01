@@ -14,13 +14,13 @@ namespace ananas::Ambisonics
         if (connected) return true;
 
         if (socket.getBoundPort() < 0 && !socket.bindToPort(localPort, Utils::Strings::LocalInterfaceIP)) {
-            std::cerr << "Ambisonics control messenger failed to bind to port: " << std::strerror(errno) << std::endl;
+            errors.report(juce::String{"Ambisonics control messenger failed to bind to port: "} + juce::String{std::strerror(errno)});
             return false;
         }
 
         connected = connectToSocket(socket, ip, remotePort);
         if (!connected) {
-            std::cerr << "Ambisonics control messenger failed to connect to " << ip << ":" << remotePort << std::endl;
+            errors.report("Ambisonics control messenger failed to connect to " + ip + ":" + juce::String{remotePort});
         }
         return connected;
     }
@@ -42,10 +42,11 @@ namespace ananas::Ambisonics
         }
 
         if (OSCSender::send(bundle)) {
+            errors.clear();
             if (listenerChanged) lastListener = listener;
             if (rmaxChanged) lastRmax = rmax;
         } else {
-            std::cerr << "Failed to send Ambisonics control messages: " << std::strerror(errno) << std::endl;
+            errors.report(juce::String{"Failed to send Ambisonics control messages: "} + juce::String{std::strerror(errno)});
         }
     }
 }

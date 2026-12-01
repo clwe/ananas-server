@@ -41,12 +41,12 @@ namespace ananas::WFS
         if (connected) return true;
 
         if (socket.getBoundPort() < 0 && !socket.bindToPort(localPort, ananas::Utils::Strings::LocalInterfaceIP)) {
-            std::cerr << "WFS Messenger failed to bind to port: " << std::strerror(errno) << std::endl;
+            errors.report(juce::String{"WFS Messenger failed to bind to port: "} + juce::String{std::strerror(errno)});
             return false;
         }
 
         if (!connectToSocket(socket, ip, remotePort)) {
-            std::cerr << "WFS Messenger failed to connect to socket: " << std::strerror(errno) << std::endl;
+            errors.report(juce::String{"WFS Messenger failed to connect to socket: "} + juce::String{std::strerror(errno)});
             return false;
         }
 

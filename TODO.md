@@ -398,8 +398,10 @@ Positions stay on the server; the firmware never stores or hardcodes them.
       is missing, or on several interfaces (e.g. an `lo0` alias left over
       from testing). Tested on hardware, by pulling the Ethernet cable (macOS
       removes the address then): sound, volume and positions come back by
-      themselves, also if REAPER was started without it. Not tested:
-      unplugging the adapter itself, and the sender for WFS modules.
+      themselves, also if REAPER was started without the cable or without the
+      adapter. The message says whether the adapter has no link (macOS only).
+      Not tested: unplugging the adapter while playing, and the sender for
+      WFS modules.
 - [ ] Authority announcement: check the received packet size, and guard
       `AuthorityInfo` with a lock (written by the listener thread, read by the UI).
 - [ ] Ananas Server plugin: save and restore its state (switches).

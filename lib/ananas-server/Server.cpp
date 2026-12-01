@@ -267,19 +267,19 @@ namespace ananas::Server
     {
         if (-1 == socket.getBoundPort()) {
             if (!socket.setEnablePortReuse(true)) {
-                std::cerr << getThreadName() << " failed to set socket port reuse: " << strerror(errno) << std::endl;
+                errors.report(getThreadName() + " failed to set socket port reuse: " + juce::String{strerror(errno)});
                 sendChangeMessage();
                 return false;
             }
 
             if (!socket.bindToPort(localPort, Utils::Strings::LocalInterfaceIP)) {
-                std::cerr << getThreadName() << " failed to bind socket to port: " << strerror(errno) << std::endl;
+                errors.report(getThreadName() + " failed to bind socket to port: " + juce::String{strerror(errno)});
                 sendChangeMessage();
                 return false;
             }
 
             if (!joinMulticastGroup(socket.getRawSocketHandle(), ip, Utils::Strings::LocalInterfaceIP, false)) {
-                std::cerr << getThreadName() << " failed to join multicast group: " << strerror(errno) << std::endl;
+                errors.report(getThreadName() + " failed to join multicast group: " + juce::String{strerror(errno)});
                 sendChangeMessage();
                 return false;
             }
@@ -414,7 +414,7 @@ namespace ananas::Server
         return true;
     }
 
-    bool Server::AnnouncementListenerThread::openMulticastSocket(juce::DatagramSocket &socketToOpen, const int port) const
+    bool Server::AnnouncementListenerThread::openMulticastSocket(juce::DatagramSocket &socketToOpen, const int port)
     {
         // JUCE doesn't handle multicast in a manner that's compatible with
         // reading multicast packets on a specific interface...
@@ -422,21 +422,21 @@ namespace ananas::Server
         // ...(it's probably not necessary to allow port-reuse, but what the
         // hell)...
         if (!socketToOpen.setEnablePortReuse(true)) {
-            std::cerr << getThreadName() << " failed to set socket port reuse: " << strerror(errno) << std::endl;
+            errors.report(getThreadName() + " failed to set socket port reuse: " + juce::String{strerror(errno)});
             return false;
         }
 
         // ...bind the relevant port to ALL interfaces (INADDR_ANY) by not
         // specifying a local interface here...
         if (!socketToOpen.bindToPort(port)) {
-            std::cerr << getThreadName() << " failed to bind socket to port " << port << ": " << strerror(errno) << std::endl;
+            errors.report(getThreadName() + " failed to bind socket to port " + juce::String{port} + ": " + juce::String{strerror(errno)});
             return false;
         }
 
         // ...then join the appropriate multicast group on the relevant
         // interface (i.e. a manually-configured ethernet connection).
         if (!joinMulticastGroup(socketToOpen.getRawSocketHandle(), ip, Utils::Strings::LocalInterfaceIP, false)) {
-            std::cerr << getThreadName() << " failed to add multicast membership: " << strerror(errno) << std::endl;
+            errors.report(getThreadName() + " failed to add multicast membership: " + juce::String{strerror(errno)});
             return false;
         }
 
@@ -752,11 +752,13 @@ namespace ananas::Server
     void Server::InterfaceMonitor::runImpl()
     {
         while (!threadShouldExit()) {
-            const auto action{
-                watcher.update(findLocalInterfaces(Utils::Strings::LocalInterfaceIP), juce::Time::getMillisecondCounter())
-            };
+            const juce::String address{Utils::Strings::LocalInterfaceIP};
+            const auto found{findLocalInterfaces(address)};
+            const auto action{watcher.update(found, juce::Time::getMillisecondCounter())};
 
-            const auto newProblem{watcher.getProblem(Utils::Strings::LocalInterfaceIP)};
+            const auto newProblem{
+                watcher.getProblem(address, found.empty() ? findConfiguredAdapters(address) : std::vector<ConfiguredAdapter>{})
+            };
             if (newProblem != getProblem()) {
                 std::cout << (newProblem.isEmpty() ? juce::String{"Network interface found"} : newProblem) << "." << std::endl;
                 const juce::ScopedLock sl{lock};

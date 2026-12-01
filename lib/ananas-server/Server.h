@@ -9,6 +9,7 @@
 #include "Fifo.h"
 #include "Packet.h"
 #include "LocalInterface.h"
+#include <ErrorReporter.h>
 #include "PtpTimebase.h"
 
 namespace ananas::Server
@@ -112,6 +113,8 @@ namespace ananas::Server
 
             int timeoutMs{0};
             std::atomic<bool> connected{false};
+            // Connecting is tried again until it works.
+            ErrorReporter errors;
         };
 
         //======================================================================
@@ -191,7 +194,7 @@ namespace ananas::Server
              * Opens a socket that receives a multicast group on the local
              * interface.
              */
-            bool openMulticastSocket(juce::DatagramSocket &socketToOpen, int port) const;
+            bool openMulticastSocket(juce::DatagramSocket &socketToOpen, int port);
 
             uint8_t buffer[Constants::ListenerBufferSize]{};
             // Size of the packet currently in buffer.

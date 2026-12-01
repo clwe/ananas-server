@@ -2,6 +2,7 @@
 #define VIRTUALSOURCEMESSENGER_H
 
 #include <AnanasUtils.h>
+#include <ErrorReporter.h>
 #include <Server.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_osc/juce_osc.h>
@@ -47,6 +48,8 @@ namespace ananas::WFS
         juce::String ip;
         juce::uint16 localPort, remotePort;
         std::atomic<bool> connected{false};
+        // Of the thread.
+        ::ananas::ErrorReporter errors;
         ChangedValues positions;
         AtomicSourceArea sourceArea;
         juce::AudioProcessorValueTreeState& state;

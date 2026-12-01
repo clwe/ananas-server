@@ -5,6 +5,9 @@
 #include <net/if.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#if JUCE_MAC
+#include <SystemConfiguration/SystemConfiguration.h>
+#endif
 
 namespace ananas::Server
 {
@@ -27,6 +30,83 @@ namespace ananas::Server
         ::freeifaddrs(all);
         return found;
     }
+
+#if JUCE_MAC
+    namespace
+    {
+        // Releases a Core Foundation object.
+        template<typename T>
+        struct Owned
+        {
+            explicit Owned(T o) : object(o) {}
+            ~Owned() { if (object != nullptr) CFRelease(object); }
+            T object;
+            JUCE_DECLARE_NON_COPYABLE(Owned)
+        };
+
+        // The value of a dictionary, if it's of this type.
+        template<typename T>
+        T getValue(CFDictionaryRef dictionary, CFStringRef key, const CFTypeID type)
+        {
+            const auto value{CFDictionaryGetValue(dictionary, key)};
+            return value != nullptr && CFGetTypeID(value) == type ? static_cast<T>(value) : nullptr;
+        }
+    }
+
+    std::vector<ConfiguredAdapter> findConfiguredAdapters(const juce::String &ip)
+    {
+        std::vector<ConfiguredAdapter> adapters;
+
+        const Owned store{SCDynamicStoreCreate(nullptr, CFSTR("Ananas"), nullptr, nullptr)};
+        if (store.object == nullptr) return adapters;
+
+        const Owned keys{SCDynamicStoreCopyKeyList(store.object, CFSTR("Setup:/Network/Service/[^/]+/IPv4"))};
+        if (keys.object == nullptr) return adapters;
+
+        for (CFIndex i{0}; i < CFArrayGetCount(keys.object); ++i) {
+            const auto key{static_cast<CFStringRef>(CFArrayGetValueAtIndex(keys.object, i))};
+            const Owned ipv4{SCDynamicStoreCopyValue(store.object, key)};
+            if (ipv4.object == nullptr || CFGetTypeID(ipv4.object) != CFDictionaryGetTypeID()) continue;
+
+            const auto addresses{
+                getValue<CFArrayRef>(static_cast<CFDictionaryRef>(ipv4.object), CFSTR("Addresses"), CFArrayGetTypeID())
+            };
+            const Owned wanted{ip.toCFString()};
+            if (addresses == nullptr
+                || !CFArrayContainsValue(addresses, CFRangeMake(0, CFArrayGetCount(addresses)), wanted.object)) continue;
+
+            // Which device the service uses, next to its address.
+            const Owned interfaceKey{juce::String::fromCFString(key).replace("/IPv4", "/Interface").toCFString()};
+            const Owned device{SCDynamicStoreCopyValue(store.object, interfaceKey.object)};
+            if (device.object == nullptr || CFGetTypeID(device.object) != CFDictionaryGetTypeID()) continue;
+            const auto name{
+                getValue<CFStringRef>(static_cast<CFDictionaryRef>(device.object), CFSTR("DeviceName"), CFStringGetTypeID())
+            };
+            if (name == nullptr) continue;
+
+            // Only for adapters that are connected.
+            const auto deviceName{juce::String::fromCFString(name)};
+            const Owned linkKey{("State:/Network/Interface/" + deviceName + "/Link").toCFString()};
+            const Owned link{SCDynamicStoreCopyValue(store.object, linkKey.object)};
+            if (link.object == nullptr || CFGetTypeID(link.object) != CFDictionaryGetTypeID()) continue;
+            const auto isActive{
+                getValue<CFBooleanRef>(static_cast<CFDictionaryRef>(link.object), CFSTR("Active"), CFBooleanGetTypeID())
+            };
+            const auto title{
+                getValue<CFStringRef>(static_cast<CFDictionaryRef>(device.object), CFSTR("UserDefinedName"), CFStringGetTypeID())
+            };
+            adapters.push_back({title != nullptr ? juce::String::fromCFString(title) + " (" + deviceName + ")" : deviceName,
+                                isActive != nullptr && CFBooleanGetValue(isActive)});
+        }
+
+        return adapters;
+    }
+#else
+    std::vector<ConfiguredAdapter> findConfiguredAdapters(const juce::String &)
+    {
+        return {};
+    }
+#endif
 
     bool joinMulticastGroup(const int socketHandle, const juce::String &group, const juce::String &interfaceIP,
                             const bool renew)
@@ -63,10 +143,26 @@ namespace ananas::Server
         return action;
     }
 
-    juce::String LocalInterfaceWatcher::getProblem(const juce::String &ip) const
+    juce::String LocalInterfaceWatcher::getProblem(const juce::String &ip, const std::vector<ConfiguredAdapter> &adapters) const
     {
         if (!wasUpdated) return {};
-        if (interfaces.empty()) return "No network interface with the address " + ip;
+        if (interfaces.empty()) {
+            if (adapters.empty()) {
+                return "No network interface with the address " + ip + ": is the Ethernet adapter connected?";
+            }
+
+            // It's about to get its address, or is set up differently now.
+            // Others, without a link, aren't the problem then.
+            const auto hasLink{std::any_of(adapters.begin(), adapters.end(), [](const auto &a) { return a.hasLink; })};
+            if (hasLink) return "Waiting for the network interface to get the address " + ip;
+
+            // Which of them is meant isn't known; it may also be one that
+            // isn't connected.
+            juce::StringArray names;
+            for (const auto &a: adapters) names.add(a.name);
+            return "No Ethernet link: " + names.joinIntoString(" and ") + (names.size() == 1 ? " has" : " have")
+                   + " none. Check the cable, the switch, and that the right adapter is connected";
+        }
         if (interfaces.size() == 1) return {};
 
         juce::StringArray names;

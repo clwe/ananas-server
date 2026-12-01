@@ -1,4 +1,5 @@
 #include <LocalInterface.h>
+#include <ErrorReporter.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -17,20 +18,20 @@ public:
         beginTest("Sockets join again when the interface comes back");
         {
             LocalInterfaceWatcher w;
-            expect(w.getProblem("a").isEmpty());
+            expect(w.getProblem("a", {}).isEmpty());
             expect(w.update({adapter}, 1000) == Action::join);
             expect(w.update({adapter}, 1500) == Action::nothing);
             expect(w.update({adapter}, 5999) == Action::nothing);
             // Now and then, in case it failed.
             expect(w.update({adapter}, 6000) == Action::join);
             expect(w.update({adapter}, 6500) == Action::nothing);
-            expect(w.getProblem("a").isEmpty());
+            expect(w.getProblem("a", {}).isEmpty());
 
             expect(w.update({}, 7000) == Action::nothing);
-            expect(w.getProblem("1.2.3.4").contains("1.2.3.4"));
+            expect(w.getProblem("1.2.3.4", {}).contains("1.2.3.4"));
             expect(w.update({}, 60000) == Action::nothing);
             expect(w.update({adapter}, 60500) == Action::renew);
-            expect(w.getProblem("a").isEmpty());
+            expect(w.getProblem("a", {}).isEmpty());
             expect(w.update({adapter}, 61000) == Action::nothing);
 
             // Gone and back between two looks.
@@ -42,7 +43,7 @@ public:
         {
             LocalInterfaceWatcher w;
             expect(w.update({}, 0) == Action::nothing);
-            expect(w.getProblem("a").isNotEmpty());
+            expect(w.getProblem("a", {}).isNotEmpty());
             expect(w.update({adapter}, 500) == Action::renew);
         }
 
@@ -50,9 +51,44 @@ public:
         {
             LocalInterfaceWatcher w;
             w.update({adapter, loopback}, 0);
-            expect(w.getProblem("a").contains("en13, lo0"));
+            expect(w.getProblem("a", {}).contains("en13, lo0"));
             expect(w.update({adapter}, 500) == Action::renew);
-            expect(w.getProblem("a").isEmpty());
+            expect(w.getProblem("a", {}).isEmpty());
+        }
+
+        beginTest("What the user can do about a missing address");
+        {
+            LocalInterfaceWatcher w;
+            w.update({}, 0);
+            expect(w.getProblem("a", {}).contains("connected?"));
+            expect(w.getProblem("a", {{"en13", false}}).contains("en13 has none"));
+            expect(w.getProblem("a", {{"en12", false}, {"en13", false}}).contains("en12 and en13 have none"));
+            // Another adapter without a link isn't the problem.
+            for (const auto &p: {w.getProblem("a", {{"en12", false}, {"en13", true}}), w.getProblem("a", {{"en13", true}})}) {
+                expect(p.startsWith("Waiting") && !p.contains("en12"));
+            }
+            // An unused adapter without a link doesn't matter.
+            w.update({adapter}, 500);
+            expect(w.getProblem("a", {{"en12", false}, {"en13", true}}).isEmpty());
+        }
+
+        beginTest("Adapters that are set up with an address");
+        {
+            expect(findConfiguredAdapters("203.0.113.7").empty());
+            expect(findConfiguredAdapters("").empty());
+            // Whatever is set up here: no more than that it can be asked for.
+            for (const auto &a: findConfiguredAdapters("192.168.10.10")) expect(a.name.isNotEmpty());
+        }
+
+        beginTest("An error is reported once");
+        {
+            ananas::ErrorReporter errors;
+            expect(errors.report("(test) a"));
+            expect(!errors.report("(test) a"));
+            expect(errors.report("(test) b"));
+            expect(errors.report("(test) a"));
+            errors.clear();
+            expect(errors.report("(test) a"));
         }
 
         beginTest("The clock's overflow");
