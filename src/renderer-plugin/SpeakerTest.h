@@ -35,7 +35,8 @@ namespace ananas::WFS
         // An output, Normal or Silent.
         int state = Normal;
         float levelDb = -20.f;
-        // For subwoofers; 0 for none.
+        // 0 for none. Subwoofers get the full range too: with only the bass,
+        // they are hard to hear.
         float lowpassHz = 0.f;
     };
 
@@ -54,13 +55,12 @@ namespace ananas::WFS
          * @param speaker The speaker to play on; nullptr if there's no test.
          */
         std::vector<IdentifyMessage> getMessages(const std::vector<ModuleList::Entry> &modules, const Speaker *speaker,
-                                                 const BassManagement &bassManagement, juce::uint32 nowMs);
+                                                 juce::uint32 nowMs);
 
     private:
         struct Sent
         {
             int state;
-            float lowpassHz;
             juce::uint32 timeMs;
         };
 

@@ -36,7 +36,7 @@ namespace ananas::WFS
     }
 
     std::vector<IdentifyMessage> IdentifySender::getMessages(const std::vector<ModuleList::Entry> &modules,
-                                                             const Speaker *speaker, const BassManagement &bassManagement,
+                                                             const Speaker *speaker,
                                                              const juce::uint32 nowMs)
     {
         std::vector<IdentifyMessage> messages;
@@ -51,7 +51,6 @@ namespace ananas::WFS
             message.moduleIp = module.ip;
             if (speaker != nullptr) {
                 message.state = speaker->moduleIp == module.ip ? speaker->output : IdentifyMessage::Silent;
-                message.lowpassHz = speaker->role == SpeakerRole::subwoofer ? bassManagement.crossoverHz : 0.f;
             }
 
             const auto last = sent.find(module.ip);
@@ -59,14 +58,13 @@ namespace ananas::WFS
             // Nothing to tell a module that was never in a test.
             if (last == sent.end() && message.state == IdentifyMessage::Normal && isReported) continue;
 
-            const auto isNew = last == sent.end() || last->second.state != message.state
-                               || !juce::exactlyEqual(last->second.lowpassHz, message.lowpassHz);
+            const auto isNew = last == sent.end() || last->second.state != message.state;
             const auto interval = !isReported ? ResendIntervalMs
                                   : message.state != IdentifyMessage::Normal ? RefreshIntervalMs
                                   : std::numeric_limits<juce::uint32>::max();
             if (!isNew && nowMs - last->second.timeMs < interval) continue;
 
-            sent[module.ip] = {message.state, message.lowpassHz, nowMs};
+            sent[module.ip] = {message.state, nowMs};
             messages.push_back(std::move(message));
         }
 

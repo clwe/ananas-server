@@ -502,8 +502,7 @@ void PluginProcessor::updateSpeakerTest()
     }
 
     const auto *speaker{testedSpeaker >= 0 ? &speakers[static_cast<size_t>(testedSpeaker)] : nullptr};
-    for (const auto &message: identifySender.getMessages(modules, speaker, bassManagementSetup.get(),
-                                                         juce::Time::getMillisecondCounter())) {
+    for (const auto &message: identifySender.getMessages(modules, speaker, juce::Time::getMillisecondCounter())) {
         secondarySourceMessenger.sendIdentify(message);
     }
 }
